@@ -1,0 +1,276 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class ShantenTest < Minitest::Test
+  include PaiCalc
+
+  AGARI = -1
+  TENPAI = 0
+  RANDOM_TRIAL_COUNT = 500
+  RANDOM_SEED = 2026_1205
+  CONCENTRATED_POOL_SIZE = 12
+
+  def test_classic_regular_hands
+    # Agari (14 tiles)
+    m, p, s, z = Hand.parse("123m456p789s11122z")
+    assert_equal AGARI, Shanten.calculate(m, p, s, z)
+    assert Shanten.agari?(m, p, s, z)
+
+    # Tenpai (13 tiles)
+    m, p, s, z = Hand.parse("123m456p789s1122z")
+    assert_equal TENPAI, Shanten.calculate(m, p, s, z)
+    refute Shanten.agari?(m, p, s, z)
+
+    # 3-shanten: 2 melds (123m, 456p) + 1 proto-meld (79s) + 0 pairs -> 8 - 4 - 1 - 0 = 3
+    m, p, s, z = Hand.parse("123m456p79s12357z")
+    assert_equal 3, Shanten.regular(m, p, s, z)
+
+    # Worst-case 13-tile hand (all isolated: 147m 258p 369s 1234z) -> regular 8-shanten, kokushi 7-shanten
+    m, p, s, z = Hand.parse("147m258p369s1234z")
+    assert_equal 8, Shanten.regular(m, p, s, z)
+    assert_equal 6, Shanten.chiitoitsu(m, p, s, z)
+    assert_equal 7, Shanten.kokushi(m, p, s, z)
+    assert_equal 6, Shanten.calculate(m, p, s, z)
+  end
+
+  def test_four_of_a_kind_edge_cases
+    # 4 copies of 4z + 3 melds -> cannot wait on a 5th 4z -> 1-shanten, not tenpai
+    m, p, s, z = Hand.parse("111m222p333s4444z")
+    assert_equal 1, Shanten.regular(m, p, s, z)
+    assert_equal 1, Shanten.calculate(m, p, s, z)
+
+    # 1111m 234p 567p 789s -> 111m + 1m cannot pair with a 5th 1m -> 1-shanten
+    m, p, s, z = Hand.parse("1111m234567p789s")
+    assert_equal 1, Shanten.regular(m, p, s, z)
+
+    # 1111m 2222p 3333s 4z -> draw 2m, 3m, 4z -> 111m 123m 222p 333s 44z (3 draws = 2-shanten)
+    m, p, s, z = Hand.parse("1111m2222p3333s4z")
+    assert_equal 2, Shanten.regular(m, p, s, z)
+    assert_equal 6, Shanten.chiitoitsu(m, p, s, z)
+    assert_equal 2, Shanten.calculate(m, p, s, z)
+
+    # 1111z 2222z 3333z 4z -> honors cannot form sequences -> 4 draws = 3-shanten
+    m, p, s, z = Hand.parse("1111222233334z")
+    assert_equal 3, Shanten.regular(m, p, s, z)
+  end
+
+  def test_chiitoitsu_and_kokushi
+    # Chiitoitsu agari
+    m, p, s, z = Hand.parse("1199m2288p3377s11z")
+    assert_equal AGARI, Shanten.chiitoitsu(m, p, s, z)
+    assert_equal AGARI, Shanten.calculate(m, p, s, z)
+
+    # 4-of-a-kind is NOT 2 pairs in Chiitoitsu: 6 distinct kinds, 6 pairs -> 6 - 6 + (7 - 6) = 1
+    m, p, s, z = Hand.parse("11112233445566m")
+    assert_equal 1, Shanten.chiitoitsu(m, p, s, z)
+
+    # Kokushi 13-way tenpai
+    m, p, s, z = Hand.parse("19m19p19s1234567z")
+    assert_equal TENPAI, Shanten.kokushi(m, p, s, z)
+    assert_equal TENPAI, Shanten.calculate(m, p, s, z)
+
+    # Kokushi agari
+    m, p, s, z = Hand.parse("119m19p19s1234567z")
+    assert_equal AGARI, Shanten.kokushi(m, p, s, z)
+    assert_equal AGARI, Shanten.calculate(m, p, s, z)
+  end
+
+  def test_open_melds_shanten
+    # 1 open meld (10 tiles in closed hand) -> 3 melds + 1 head needed
+    m, p, s, z = Hand.parse("123m456p789s1z")
+    assert_equal TENPAI, Shanten.calculate(m, p, s, z, 1)
+    assert_equal AGARI, Shanten.calculate(m, p, s, Hand.add_tile(z, 0), 1)
+
+    # 4 open melds (1 tile in closed hand) -> only 1 head needed
+    m, p, s, z = Hand.parse("5m")
+    assert_equal TENPAI, Shanten.calculate(m, p, s, z, 4)
+    assert_equal AGARI, Shanten.calculate(Hand.add_tile(m, 4), p, s, z, 4)
+
+    # Open hand ignores chiitoitsu & kokushi
+    m, p, s, z = Hand.parse("1122334455m")
+    assert_equal Shanten.regular(m, p, s, z, 1), Shanten.calculate(m, p, s, z, 1)
+  end
+
+  # Independent reference oracle: exact minimum missing tiles via direct enumeration of all
+  # valid single-suit targets (0..4 per rank), completely independent of the packed LUT code.
+  def test_lut_matches_independent_oracle_on_randomized_hands
+    oracle = IndependentShantenOracle.new
+    rng = Random.new(RANDOM_SEED)
+
+    RANDOM_TRIAL_COUNT.times do |trial|
+      open_meld_count = trial % 5
+      closed_size = (3 * (4 - open_meld_count)) + (trial.even? ? 1 : 2)
+      concentrated_hand = (trial % 4).zero?
+      tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Hand::TILE_KIND_COUNT
+
+      counts = draw_random_counts(rng, closed_size, tile_limit)
+      m, p, s, z = encode_hand_from_counts(counts)
+
+      expected_shanten = oracle.regular_shanten(counts, open_meld_count)
+      actual_shanten = Shanten.regular(m, p, s, z, open_meld_count)
+      assert_equal expected_shanten, actual_shanten,
+                   "Mismatch on trial #{trial} (melds=#{open_meld_count}, hand=#{Hand.format(m, p, s, z)})"
+    end
+  end
+
+  private
+
+  def draw_random_counts(rng, closed_size, tile_limit)
+    counts = Array.new(Hand::TILE_KIND_COUNT, 0)
+    picked = 0
+    while picked < closed_size
+      tile = rng.rand(tile_limit)
+      next unless counts[tile] < 4
+
+      counts[tile] += 1
+      picked += 1
+    end
+    counts
+  end
+
+  def encode_hand_from_counts(counts)
+    m = 0
+    p = 0
+    s = 0
+    z = 0
+    9.times { |rank| counts[rank].times { m = Hand.add_tile(m, rank) } }
+    9.times { |rank| counts[9 + rank].times { p = Hand.add_tile(p, rank) } }
+    9.times { |rank| counts[18 + rank].times { s = Hand.add_tile(s, rank) } }
+    7.times { |rank| counts[27 + rank].times { z = Hand.add_tile(z, rank) } }
+    [m, p, s, z]
+  end
+
+  # Completely independent mathematical oracle computing exact regular shanten by
+  # comparing suit count arrays against all valid (meld_count, with_head) target multisets.
+  class IndependentShantenOracle
+    TARGET_SLOTS = 10
+    HEAD_SLOT_OFFSET = 5
+    MAX_MELDS = 4
+    INFINITY_DISTANCE = 99
+
+    def initialize
+      @suit_targets = build_suit_targets
+      @honor_targets = build_honor_targets
+    end
+
+    def regular_shanten(counts, open_meld_count)
+      manzu_distances = suit_distances(counts[0, 9], @suit_targets)
+      pinzu_distances = suit_distances(counts[9, 9], @suit_targets)
+      souzu_distances = suit_distances(counts[18, 9], @suit_targets)
+      honor_distances = suit_distances(counts[27, 7], @honor_targets)
+
+      required_melds = MAX_MELDS - open_meld_count
+      best = INFINITY_DISTANCE
+
+      (0..required_melds).each do |manzu_melds|
+        (0..(required_melds - manzu_melds)).each do |pinzu_melds|
+          (0..(required_melds - manzu_melds - pinzu_melds)).each do |souzu_melds|
+            honor_melds = required_melds - manzu_melds - pinzu_melds - souzu_melds
+            candidate = minimum_with_head(
+              manzu_distances, pinzu_distances, souzu_distances, honor_distances,
+              manzu_melds, pinzu_melds, souzu_melds, honor_melds
+            )
+            best = candidate if candidate < best
+          end
+        end
+      end
+
+      best - 1
+    end
+
+    private
+
+    def build_suit_targets
+      targets = Array.new(TARGET_SLOTS) { [] }
+      valid_melds = (0...9).map { |rank| [rank, rank, rank] } +
+                    (0...7).map { |rank| [rank, rank + 1, rank + 2] }
+
+      enumerate_suit_targets(targets, valid_melds, 0, 0, Array.new(9, 0))
+      targets.each(&:uniq!)
+    end
+
+    def enumerate_suit_targets(targets, valid_melds, meld_count, start_index, counts)
+      targets[meld_count] << counts.dup
+      9.times do |rank|
+        next if counts[rank] > 2
+
+        with_head = counts.dup
+        with_head[rank] += 2
+        targets[HEAD_SLOT_OFFSET + meld_count] << with_head
+      end
+      return if meld_count == MAX_MELDS
+
+      (start_index...valid_melds.size).each do |meld_index|
+        updated = counts.dup
+        valid_addition = true
+        valid_melds[meld_index].each do |rank|
+          updated[rank] += 1
+          valid_addition = false if updated[rank] > 4
+        end
+        enumerate_suit_targets(targets, valid_melds, meld_count + 1, meld_index, updated) if valid_addition
+      end
+    end
+
+    def build_honor_targets
+      targets = Array.new(TARGET_SLOTS) { [] }
+      enumerate_honor_targets(targets, 0, 0, Array.new(7, 0))
+      targets
+    end
+
+    def enumerate_honor_targets(targets, meld_count, start_rank, counts)
+      targets[meld_count] << counts.dup
+      7.times do |rank|
+        next unless counts[rank].zero?
+
+        with_head = counts.dup
+        with_head[rank] = 2
+        targets[HEAD_SLOT_OFFSET + meld_count] << with_head
+      end
+      return if meld_count == MAX_MELDS
+
+      (start_rank...7).each do |rank|
+        updated = counts.dup
+        updated[rank] = 3
+        enumerate_honor_targets(targets, meld_count + 1, rank + 1, updated)
+      end
+    end
+
+    def suit_distances(suit_counts, targets_by_slot)
+      targets_by_slot.map do |target_list|
+        best = INFINITY_DISTANCE
+        target_list.each do |target|
+          missing = count_missing_tiles(suit_counts, target)
+          best = missing if missing < best
+          break if best.zero?
+        end
+        best
+      end
+    end
+
+    def count_missing_tiles(suit_counts, target)
+      missing = 0
+      index = 0
+      while index < suit_counts.size
+        deficit = target[index] - suit_counts[index]
+        missing += deficit if deficit.positive?
+        index += 1
+      end
+      missing
+    end
+
+    def minimum_with_head(manzu_distances, pinzu_distances, souzu_distances, honor_distances,
+                          manzu_melds, pinzu_melds, souzu_melds, honor_melds)
+      [
+        manzu_distances[HEAD_SLOT_OFFSET + manzu_melds] + pinzu_distances[pinzu_melds] +
+          souzu_distances[souzu_melds] + honor_distances[honor_melds],
+        manzu_distances[manzu_melds] + pinzu_distances[HEAD_SLOT_OFFSET + pinzu_melds] +
+          souzu_distances[souzu_melds] + honor_distances[honor_melds],
+        manzu_distances[manzu_melds] + pinzu_distances[pinzu_melds] +
+          souzu_distances[HEAD_SLOT_OFFSET + souzu_melds] + honor_distances[honor_melds],
+        manzu_distances[manzu_melds] + pinzu_distances[pinzu_melds] +
+          souzu_distances[souzu_melds] + honor_distances[HEAD_SLOT_OFFSET + honor_melds]
+      ].min
+    end
+  end
+end

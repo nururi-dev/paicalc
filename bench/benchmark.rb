@@ -1,0 +1,94 @@
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "paicalc"
+
+WARMUP_ITERATIONS = 1_000
+PASS_COUNT = 2
+MEASUREMENT_PASS = 1
+NANOSECONDS_PER_SECOND = 1_000_000_000.0
+
+EAST_WIND = 0
+SOUTH_WIND = 1
+TILE_5M = 4
+TILE_6M = 5
+TILE_9M = 8
+
+puts "=== PaiCalc Pure Ruby Zero-Allocation Benchmark ==="
+puts "Ruby: #{RUBY_DESCRIPTION}"
+yjit_enabled = defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
+zjit_enabled = defined?(RubyVM::ZJIT) && RubyVM::ZJIT.enabled?
+puts "YJIT: #{yjit_enabled ? 'ENABLED' : 'disabled/unavailable'}"
+puts "ZJIT: #{zjit_enabled ? 'ENABLED' : 'disabled/unavailable'}"
+puts
+
+# 1. Startup LUT Load / Build
+boot_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+PaiCalc.boot!
+boot_finished_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+boot_source = PaiCalc::LUT.loaded_from_cache? ? "cache" : "built"
+puts format("[Boot] LUT ready in %.3f s (%s, SUIT_LUT=%d, HONOR_LUT=%d Fixnums)",
+            boot_finished_at - boot_started_at, boot_source,
+            PaiCalc::LUT.suit_lut.size, PaiCalc::LUT.honor_lut.size)
+puts
+
+def measure(label, iterations)
+  # Pass 0 warms up YJIT on the exact same loop/yield callsite; Pass 1 measures.
+  started_at = 0.0
+  finished_at = 0.0
+  allocations_before = 0
+  allocations_after = 0
+  pass = 0
+  while pass < PASS_COUNT
+    GC.start if pass == MEASUREMENT_PASS
+    iteration = 0
+    limit = pass.zero? ? WARMUP_ITERATIONS : iterations
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    allocations_before = GC.stat(:total_allocated_objects)
+    while iteration < limit
+      yield
+      iteration += 1
+    end
+    allocations_after = GC.stat(:total_allocated_objects)
+    finished_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    pass += 1
+  end
+
+  elapsed = finished_at - started_at
+  ops_per_sec = iterations / elapsed
+  ns_per_op = (elapsed / iterations) * NANOSECONDS_PER_SECOND
+  allocated = allocations_after - allocations_before
+  puts format("%-34s %10.0f ops/s | %8.1f ns/op | alloc=%d",
+              label, ops_per_sec, ns_per_op, allocated)
+end
+
+tenpai_m, tenpai_p, tenpai_s, tenpai_z = PaiCalc::Hand.parse("23456m234p678s11z")
+chuuren_m, chuuren_p, chuuren_s, chuuren_z = PaiCalc::Hand.parse("1112345678999m")
+chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = PaiCalc::Hand.parse("22233344455566m")
+pinfu_m, pinfu_p, pinfu_s, pinfu_z = PaiCalc::Hand.parse("234406m234p55678s")
+
+pinfu_context = PaiCalc::Scoring.pack_context(
+  PaiCalc::Scoring::CONTEXT_RIICHI | PaiCalc::Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 2, 0
+)
+chinitsu_context = PaiCalc::Scoring.pack_context(PaiCalc::Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 0, 0)
+tenpai_waits_mask = PaiCalc::Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z)
+discards_mask = PaiCalc::Furiten.record_tile(0, TILE_9M)
+
+measure("Shanten.calculate (O(1) LUT)", 200_000) do
+  PaiCalc::Shanten.calculate(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+end
+measure("Shanten.regular (O(1) LUT)", 200_000) do
+  PaiCalc::Shanten.regular(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+end
+measure("Waits.waits_mask (34-tile scan)", 20_000) do
+  PaiCalc::Waits.waits_mask(chuuren_m, chuuren_p, chuuren_s, chuuren_z, 0)
+end
+measure("Furiten.furiten? (bitwise O(1))", 500_000) do
+  PaiCalc::Furiten.furiten?(tenpai_waits_mask, discards_mask, 0, 0)
+end
+measure("Scoring.evaluate (Pinfu/Tanyao)", 50_000) do
+  PaiCalc::Scoring.evaluate(pinfu_m, pinfu_p, pinfu_s, pinfu_z, 0, TILE_6M, pinfu_context)
+end
+measure("Scoring.evaluate (Complex Chin.)", 10_000) do
+  PaiCalc::Scoring.evaluate(chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z, 0, TILE_5M, chinitsu_context)
+end

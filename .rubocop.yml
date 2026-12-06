@@ -1,0 +1,138 @@
+# frozen_string_literal: true
+
+AllCops:
+  TargetRubyVersion: 3.3
+  NewCops: enable
+  SuggestExtensions: false
+
+# --- User-defined readability instructions ---
+
+# Multiline RHS assignments (case / if / etc.) always start on a new line
+# so indentation never depends on LHS length.
+Layout/MultilineAssignmentLayout:
+  Enabled: true
+  EnforcedStyle: new_line
+  SupportedTypes:
+    - block
+    - case
+    - class
+    - if
+    - kwbegin
+    - module
+
+Layout/CaseIndentation:
+  EnforcedStyle: end
+
+Layout/EndAlignment:
+  EnforcedStyleAlignWith: start_of_line
+
+Layout/LineLength:
+  Max: 120
+
+# Allow explicit grouping parentheses for quick structural recognition
+# (e.g. `(rank == RED_FIVE_RANK) && red_count.positive?`).
+Style/RedundantParentheses:
+  Enabled: false
+
+Lint/AmbiguousOperatorPrecedence:
+  Enabled: true
+
+Style/TernaryParentheses:
+  EnforcedStyle: require_parentheses_when_complex
+
+# Weirich convention: `fail` for first-time exceptions, `raise` only for re-raising.
+Style/SignalException:
+  EnforcedStyle: semantic
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/FrozenStringLiteralComment:
+  EnforcedStyle: always
+
+Style/Documentation:
+  Enabled: false
+
+# Domain-standard MPSZ suit shorthand (m, p, s, z) is allowed as method parameters.
+Naming/MethodParameterName:
+  AllowedNames:
+    - m
+    - p
+    - s
+    - z
+
+Naming/VariableNumber:
+  Enabled: false
+
+Style/FormatStringToken:
+  EnforcedStyle: unannotated
+
+# --- Zero-Allocation & YJIT-Specialization Hot-Path Allowances (lib/ only) ---
+
+# Converting comparisons into Array literals (`[a, b].min`, `[a, b].include?(x)`)
+# allocates heap arrays and violates the zero-allocation constraint in lib/.
+Style/MultipleComparison:
+  Exclude:
+    - "lib/**/*"
+
+Style/MinMaxComparison:
+  Exclude:
+    - "lib/**/*"
+
+# Ruby 4.0 YJIT specializes `Integer#zero?` (~0.3 ns), `opt_gt` (`> 0`), `opt_lt` (`< 0`),
+# and `opt_and + opt_neq`, whereas `Integer#positive?` / `negative?` (~20x slower),
+# `Integer#anybits?` / `nobits?` (~8x slower), and `Comparable#between?` (~70x slower)
+# fall back to unspecialized method dispatch in inner loops.
+# Keep these cops enabled in test/ and bench/ for idiomatic readability,
+# while exempting lib/ hot paths.
+Style/NumericPredicate:
+  Exclude:
+    - "lib/**/*"
+
+Style/BitwisePredicate:
+  Exclude:
+    - "lib/**/*"
+
+Style/ComparableBetween:
+  Exclude:
+    - "lib/**/*"
+
+# Hot paths intentionally use `while`/`until` loops and unrolled Fixnum kernels
+# to guarantee 0 heap allocations and optimal YJIT register allocation.
+Metrics/AbcSize:
+  Enabled: false
+
+Metrics/CyclomaticComplexity:
+  Enabled: false
+
+Metrics/PerceivedComplexity:
+  Enabled: false
+
+Metrics/MethodLength:
+  Enabled: false
+
+Metrics/ModuleLength:
+  Enabled: false
+
+Metrics/ClassLength:
+  Enabled: false
+
+Metrics/ParameterLists:
+  Enabled: false
+
+Metrics/BlockLength:
+  Enabled: false
+
+Metrics/BlockNesting:
+  Max: 5
+
+# Allow compact aligned multi-statement lines in unrolled algebraic DP tables (Shanten).
+Style/Semicolon:
+  AllowAsExpressionSeparator: true
+
+Style/NumericLiterals:
+  Enabled: false
+
+Layout/ExtraSpacing:
+  AllowForAlignment: true
+  AllowBeforeTrailingComments: true

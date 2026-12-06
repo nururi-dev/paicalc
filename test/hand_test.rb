@@ -1,0 +1,138 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class HandTest < Minitest::Test
+  include PaiCalc
+
+  RANK_1 = 0
+  RANK_2 = 1
+  RANK_3 = 2
+  RANK_4 = 3
+  RANK_5 = 4
+  RANK_9 = 8
+
+  TILE_3P = 11
+  WHITE_DRAGON_TILE = 31
+  KAMICHA_SEAT = 3
+  POSITIVE_FIXNUM_LIMIT = 1 << 62
+
+  def test_dual_encoded_suit_add_remove_invariants
+    suit = 0
+    suit = Hand.add_tile(suit, RANK_1)
+    suit = Hand.add_tile(suit, RANK_1)
+    suit = Hand.add_tile(suit, RANK_5)
+    suit = Hand.add_red_five(suit)
+    suit = Hand.add_tile(suit, RANK_9)
+
+    assert_equal 2, Hand.tile_count(suit, RANK_1)
+    assert_equal 2, Hand.tile_count(suit, RANK_5)
+    assert_equal 1, Hand.tile_count(suit, RANK_9)
+    assert_equal 0, Hand.tile_count(suit, RANK_4)
+    assert_equal 5, Hand.suit_total(suit)
+    assert_equal 1, Hand.red_five_count(suit)
+
+    expected_index = (2 * (5**RANK_1)) + (2 * (5**RANK_5)) + (1 * (5**RANK_9))
+    assert_equal expected_index, Hand.suit_index(suit)
+
+    # Removing the red five decrements both tile count and red-five count and updates the base-5 index
+    suit = Hand.remove_red_five(suit)
+    assert_equal 1, Hand.tile_count(suit, RANK_5)
+    assert_equal 0, Hand.red_five_count(suit)
+    assert_equal 4, Hand.suit_total(suit)
+    expected_after_red_removal = (2 * (5**RANK_1)) + (1 * (5**RANK_5)) + (1 * (5**RANK_9))
+    assert_equal expected_after_red_removal, Hand.suit_index(suit)
+
+    # Removing remaining tiles returns the packed suit to exact 0
+    suit = Hand.remove_tile(suit, RANK_1)
+    suit = Hand.remove_tile(suit, RANK_1)
+    suit = Hand.remove_tile(suit, RANK_5)
+    suit = Hand.remove_tile(suit, RANK_9)
+    assert_equal 0, suit
+  end
+
+  def test_fixnum_bounds_maximum_suit
+    # Maximum base-5 index (all 9 ranks x 4) stays within 21-bit index space (5^9 - 1)
+    max_index_suit = 0
+    9.times do |rank|
+      4.times { max_index_suit = Hand.add_tile(max_index_suit, rank) }
+    end
+    assert_equal (5**9) - 1, Hand.suit_index(max_index_suit)
+
+    # Maximum real Mahjong suit (14 tiles in one suit: 4 + 4 + 4 + 2, with red five)
+    real_suit = 0
+    4.times { real_suit = Hand.add_tile(real_suit, RANK_1) }
+    4.times { real_suit = Hand.add_tile(real_suit, RANK_2) }
+    4.times { real_suit = Hand.add_tile(real_suit, RANK_3) }
+    real_suit = Hand.add_red_five(real_suit)
+    real_suit = Hand.add_tile(real_suit, RANK_5)
+    assert_equal 14, Hand.suit_total(real_suit)
+    assert_equal 1, Hand.red_five_count(real_suit)
+    assert real_suit < POSITIVE_FIXNUM_LIMIT, "Suit integer must stay within 62-bit positive Fixnum"
+  end
+
+  def test_parse_and_format_roundtrip
+    m, p, s, z = Hand.parse("12305m456p789s117z")
+    assert_equal 14, Hand.total_tiles(m, p, s, z)
+    assert_equal 1, Hand.red_five_count(m)
+    assert_equal 2, Hand.tile_count(m, RANK_5)
+    assert_equal "12305m456p789s117z", Hand.format(m, p, s, z)
+  end
+
+  def test_packed_melds_bitfield
+    melds = 0
+    assert_equal 0, Hand.meld_count(melds)
+    assert Hand.menzen?(melds)
+    refute Hand.open_hand?(melds)
+
+    # Ankan (closed quad) preserves menzen status
+    melds = Hand.add_meld(melds, Hand::MELD_ANKAN, WHITE_DRAGON_TILE, 0, 0)
+    assert_equal 1, Hand.meld_count(melds)
+    assert Hand.menzen?(melds)
+    refute Hand.open_hand?(melds)
+
+    # Open Chii with 1 red five (345p -> base 3p, red_count=1, from kamicha)
+    melds = Hand.add_meld(melds, Hand::MELD_CHII, TILE_3P, 1, KAMICHA_SEAT)
+    assert_equal 2, Hand.meld_count(melds)
+    refute Hand.menzen?(melds)
+    assert Hand.open_hand?(melds)
+
+    first_slot = Hand.meld_slot(melds, 0)
+    assert_equal Hand::MELD_ANKAN, Hand.meld_type(first_slot)
+    assert_equal WHITE_DRAGON_TILE, Hand.meld_base_tile(first_slot)
+
+    second_slot = Hand.meld_slot(melds, 1)
+    assert_equal Hand::MELD_CHII, Hand.meld_type(second_slot)
+    assert_equal TILE_3P, Hand.meld_base_tile(second_slot)
+    assert_equal 1, Hand.meld_red_count(second_slot)
+    assert_equal KAMICHA_SEAT, Hand.meld_from_seat(second_slot)
+
+    # Meld tile counts across ankan, chii, and pon
+    melds = Hand.add_meld(melds, Hand::MELD_CHII, TILE_3P, 0, KAMICHA_SEAT)
+    melds = Hand.add_meld(melds, Hand::MELD_PON, 1, 0, 1) # Pon of 2m
+    assert_equal 4, Hand.meld_tile_count(melds, WHITE_DRAGON_TILE)
+    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P)
+    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P + 1)
+    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P + 2)
+    assert_equal 3, Hand.meld_tile_count(melds, 1)
+    assert_equal 0, Hand.meld_tile_count(melds, 0)
+    assert_equal 0, Hand.meld_tile_count(0, WHITE_DRAGON_TILE)
+
+    # tile_count_by_id across all 4 suits
+    m, p, s, z = Hand.parse("11m5p999s77z")
+    assert_equal 2, Hand.tile_count_by_id(m, p, s, z, 0)
+    assert_equal 1, Hand.tile_count_by_id(m, p, s, z, 13)
+    assert_equal 3, Hand.tile_count_by_id(m, p, s, z, 26)
+    assert_equal 2, Hand.tile_count_by_id(m, p, s, z, 33)
+    assert_equal 0, Hand.tile_count_by_id(m, p, s, z, 27)
+  end
+
+  def test_parse_rejects_tile_count_and_red_five_overflow
+    assert_raises(ArgumentError) { Hand.parse("55555m") }
+    assert_raises(ArgumentError) { Hand.parse("05555m") }
+    assert_raises(ArgumentError) { Hand.parse("0000m") }
+    assert_raises(ArgumentError) { Hand.parse("11111z") }
+    assert_raises(ArgumentError) { Hand.parse("0z") }
+    assert_raises(ArgumentError) { Hand.parse("8z") }
+  end
+end
