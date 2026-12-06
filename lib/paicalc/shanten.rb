@@ -147,6 +147,65 @@ module PaiCalc
 
     def agari?(m, p, s, z, open_melds = 0) = calculate(m, p, s, z, open_melds) == AGARI
 
+    # --- Internal Zero-Allocation Combinators (shared with Waits) ---
+
+    # Convolves two LUT entries where 0 represents an empty suit (identity element).
+    def combine_entries(left_entry, right_entry, required_melds)
+      return right_entry if left_entry.zero?
+      return left_entry if right_entry.zero?
+
+      convolve_entries(left_entry, right_entry, required_melds)
+    end
+
+    # Computes regular shanten from pre-fetched LUT entries (0 represents an empty suit).
+    def regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
+      regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
+    end
+
+    # Computes minimum missing tiles for combining a 3-suit merged entry with the final suit entry.
+    def min_missing_for_pair(merged_entry, final_entry, required_melds)
+      min_missing_for_final_entry(merged_entry, final_entry, required_melds)
+    end
+
+    # Reverses active lanes of a 50-bit packed entry so adding a candidate suit's forward lanes
+    # computes all (B[req - k] + A[k]) and (A[req - k] + B[k]) sums in a single integer addition.
+    def reverse_lanes_for_melds(entry, required_melds)
+      case required_melds
+      when 4
+        ((entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK) |
+          (((entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_1_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_2_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_3_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_4_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_0_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_1_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_2_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_3_SHIFT) |
+          ((entry & LANE_MASK) << WITH_HEAD_MELDS_4_SHIFT)
+      when 3
+        ((entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK) |
+          (((entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_1_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_2_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_3_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_0_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_1_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_2_SHIFT) |
+          ((entry & LANE_MASK) << WITH_HEAD_MELDS_3_SHIFT)
+      when 2
+        ((entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) |
+          (((entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_1_SHIFT) |
+          (((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_2_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_0_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_1_SHIFT) |
+          ((entry & LANE_MASK) << WITH_HEAD_MELDS_2_SHIFT)
+      else
+        ((entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) |
+          (((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) << NO_HEAD_MELDS_1_SHIFT) |
+          (((entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) << WITH_HEAD_MELDS_0_SHIFT) |
+          ((entry & LANE_MASK) << WITH_HEAD_MELDS_1_SHIFT)
+      end
+    end
+
     # --- Private Zero-Allocation DP Combinators ---
 
     def chiitoitsu_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry)

@@ -82,13 +82,20 @@ class ZeroAllocTest < Minitest::Test
 
   def test_waits_and_furiten_zero_alloc
     tenpai_m, tenpai_p, tenpai_s, tenpai_z = Hand.parse("1112345678999m")
+    four_suit_m, four_suit_p, four_suit_s, four_suit_z = Hand.parse("23456m234p678s11z")
+    chiitoi_m, chiitoi_p, chiitoi_s, chiitoi_z = Hand.parse("1199m2288p3377s1z")
+    kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("19m19p19s1234567z")
     discard_m, discard_p, discard_s, discard_z = Hand.parse("23m4569p789s11122z")
     discards = Furiten.record_tile(0, TILE_1M)
     turn_river = Furiten.record_tile(0, TILE_9M)
 
     assert_zero_allocations("Waits.waits_mask / ukeire / tenpai_discards / live_tile_count") do
       waits_mask = Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+      Waits.waits_mask(four_suit_m, four_suit_p, four_suit_s, four_suit_z, 0)
+      Waits.waits_mask(chiitoi_m, chiitoi_p, chiitoi_s, chiitoi_z, 0)
+      Waits.waits_mask(kokushi_m, kokushi_p, kokushi_s, kokushi_z, 0)
       Waits.ukeire_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+      Waits.ukeire_mask(four_suit_m, four_suit_p, four_suit_s, four_suit_z, 0)
       Waits.tenpai_discards_mask(discard_m, discard_p, discard_s, discard_z, 0)
       Waits.best_discards_mask(discard_m, discard_p, discard_s, discard_z, 0)
       Waits.live_tile_count(waits_mask, tenpai_m, tenpai_p, tenpai_s, tenpai_z)

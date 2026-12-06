@@ -186,4 +186,154 @@ class WaitsAndFuritenTest < Minitest::Test
     assert Waits.tenpai?(m, p, s, z)
     assert_equal 0, Waits.live_tile_count(waits, m, p, s, z, visible_m)
   end
+
+  def test_empty_suit_ukeire_and_special_hand_edge_cases
+    # 1111m + 3 open melds (required_melds == 1): drawing ANY tile in empty p/s/z (or 2m..9m) reaches tenpai
+    m, p, s, z = Hand.parse("1111m")
+    assert_equal 1, Shanten.calculate(m, p, s, z, 3)
+    ukeire = Waits.ukeire_mask(m, p, s, z, 3)
+    assert_equal 33, Waits.popcount(ukeire)
+    assert_equal((1 << 34) - 1 - (1 << TILE_1M), ukeire)
+
+    # Chiitoitsu with < 7 distinct kinds (1114477m 113355z -> 6 kinds, 6 pairs, shanten = 1):
+    # drawing ANY of the 28 unseen tiles (including empty p/s suits) reaches tenpai.
+    m, p, s, z = Hand.parse("1114477m113355z")
+    assert_equal 1, Shanten.calculate(m, p, s, z)
+    assert_equal 28, Waits.popcount(Waits.ukeire_mask(m, p, s, z))
+
+    # 4 open melds (required_melds == 0): head-only waits & discards
+    m, p, s, z = Hand.parse("5m")
+    assert_equal "5m", Hand.format_mask(Waits.waits_mask(m, p, s, z, 4))
+    assert_equal "5m", Hand.format_mask(Waits.ukeire_mask(m, p, s, z, 4))
+
+    m, p, s, z = Hand.parse("55m")
+    assert_equal "5m", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, 4))
+    assert_equal "5m", Hand.format_mask(Waits.best_discards_mask(m, p, s, z, 4))
+
+    m, p, s, z = Hand.parse("5m6p")
+    assert_equal "5m6p", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, 4))
+
+    # Ambiguous Ryanpeikou + Chiitoitsu tenpai: 223344m 4556677p -> 4p (regular & chiitoi) + 7p (regular)
+    m, p, s, z = Hand.parse("223344m4556677p")
+    assert_equal "47p", Hand.format_mask(Waits.waits_mask(m, p, s, z))
+
+    # Chiitoitsu agari 14-tile discard -> every pair tile leaves tenpai
+    m, p, s, z = Hand.parse("1199m2288p3377s11z")
+    assert_equal "19m28p37s1z", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z))
+    assert_equal "19m28p37s1z", Hand.format_mask(Waits.best_discards_mask(m, p, s, z))
+
+    # Kokushi agari 14-tile discard -> every orphan tile leaves tenpai
+    m, p, s, z = Hand.parse("119m19p19s1234567z")
+    assert_equal "19m19p19s1234567z", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z))
+    assert_equal "19m19p19s1234567z", Hand.format_mask(Waits.best_discards_mask(m, p, s, z))
+  end
+
+  def test_partial_convolution_matches_bruteforce_shanten_on_random_hands
+    rng = Random.new(2026_1206)
+
+    200.times do |trial|
+      meld_count = trial % 5
+      drawn_hand = trial.odd?
+      closed_size = (3 * (4 - meld_count)) + (drawn_hand ? 2 : 1)
+      tile_limit = (trial % 3).zero? ? 12 : Hand::TILE_KIND_COUNT
+      m, p, s, z = random_hand(rng, closed_size, tile_limit)
+
+      if drawn_hand
+        assert_equal bruteforce_discards_for_target(m, p, s, z, meld_count, 0),
+                     Waits.tenpai_discards_mask(m, p, s, z, meld_count),
+                     "tenpai_discards mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
+        current = Shanten.calculate(m, p, s, z, meld_count)
+        target = current.negative? ? 0 : current
+        assert_equal bruteforce_discards_for_target(m, p, s, z, meld_count, target),
+                     Waits.best_discards_mask(m, p, s, z, meld_count),
+                     "best_discards mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
+      else
+        assert_equal bruteforce_waits(m, p, s, z, meld_count),
+                     Waits.waits_mask(m, p, s, z, meld_count),
+                     "waits_mask mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
+        assert_equal bruteforce_ukeire(m, p, s, z, meld_count),
+                     Waits.ukeire_mask(m, p, s, z, meld_count),
+                     "ukeire_mask mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
+      end
+    end
+  end
+
+  private
+
+  def random_hand(rng, closed_size, tile_limit)
+    counts = Array.new(Hand::TILE_KIND_COUNT, 0)
+    picked = 0
+    while picked < closed_size
+      tile = rng.rand(tile_limit)
+      next unless counts[tile] < 4
+
+      counts[tile] += 1
+      picked += 1
+    end
+    m = p = s = z = 0
+    9.times { |r| counts[r].times { m = Hand.add_tile(m, r) } }
+    9.times { |r| counts[9 + r].times { p = Hand.add_tile(p, r) } }
+    9.times { |r| counts[18 + r].times { s = Hand.add_tile(s, r) } }
+    7.times { |r| counts[27 + r].times { z = Hand.add_tile(z, r) } }
+    [m, p, s, z]
+  end
+
+  def bruteforce_waits(m, p, s, z, meld_count)
+    return 0 unless Shanten.calculate(m, p, s, z, meld_count).zero?
+
+    bruteforce_add_for_target(m, p, s, z, meld_count, -1)
+  end
+
+  def bruteforce_ukeire(m, p, s, z, meld_count)
+    current = Shanten.calculate(m, p, s, z, meld_count)
+    return 0 if current.negative?
+
+    bruteforce_add_for_target(m, p, s, z, meld_count, current - 1)
+  end
+
+  def bruteforce_add_for_target(m, p, s, z, meld_count, target)
+    mask = 0
+    34.times do |tile_id|
+      next if Hand.tile_count_by_id(m, p, s, z, tile_id) >= 4
+
+      nm, np, ns, nz = add_tile_to_hand(m, p, s, z, tile_id)
+      mask |= (1 << tile_id) if Shanten.calculate(nm, np, ns, nz, meld_count) == target
+    end
+    mask
+  end
+
+  def bruteforce_discards_for_target(m, p, s, z, meld_count, target)
+    mask = 0
+    34.times do |tile_id|
+      next if Hand.tile_count_by_id(m, p, s, z, tile_id).zero?
+
+      nm, np, ns, nz = remove_tile_from_hand(m, p, s, z, tile_id)
+      mask |= (1 << tile_id) if Shanten.calculate(nm, np, ns, nz, meld_count) == target
+    end
+    mask
+  end
+
+  def add_tile_to_hand(m, p, s, z, tile_id)
+    if tile_id < 9
+      [Hand.add_tile(m, tile_id), p, s, z]
+    elsif tile_id < 18
+      [m, Hand.add_tile(p, tile_id - 9), s, z]
+    elsif tile_id < 27
+      [m, p, Hand.add_tile(s, tile_id - 18), z]
+    else
+      [m, p, s, Hand.add_tile(z, tile_id - 27)]
+    end
+  end
+
+  def remove_tile_from_hand(m, p, s, z, tile_id)
+    if tile_id < 9
+      [Hand.remove_tile(m, tile_id), p, s, z]
+    elsif tile_id < 18
+      [m, Hand.remove_tile(p, tile_id - 9), s, z]
+    elsif tile_id < 27
+      [m, p, Hand.remove_tile(s, tile_id - 18), z]
+    else
+      [m, p, s, Hand.remove_tile(z, tile_id - 27)]
+    end
+  end
 end

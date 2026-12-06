@@ -80,7 +80,10 @@ end
 measure("Shanten.regular (O(1) LUT)", 200_000) do
   PaiCalc::Shanten.regular(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
 end
-measure("Waits.waits_mask (34-tile scan)", 20_000) do
+measure("Waits.waits_mask (4-suit tenpai)", 20_000) do
+  PaiCalc::Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+end
+measure("Waits.waits_mask (1-suit chuuren)", 20_000) do
   PaiCalc::Waits.waits_mask(chuuren_m, chuuren_p, chuuren_s, chuuren_z, 0)
 end
 measure("Furiten.furiten? (bitwise O(1))", 500_000) do
