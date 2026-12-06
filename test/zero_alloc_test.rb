@@ -67,9 +67,13 @@ class ZeroAllocTest < Minitest::Test
 
   def test_shanten_zero_alloc
     m, p, s, z = Hand.parse("123456m2345p789s")
+    honitsu_m, honitsu_p, honitsu_s, honitsu_z = Hand.parse("2345678m111223z")
+    chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("1112345678999m")
     assert_zero_allocations("Shanten.calculate / regular / chiitoitsu / kokushi") do
       Shanten.calculate(m, p, s, z, 0)
       Shanten.regular(m, p, s, z, 0)
+      Shanten.calculate(honitsu_m, honitsu_p, honitsu_s, honitsu_z, 0)
+      Shanten.regular(chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z, 0)
       Shanten.chiitoitsu(m, p, s, z)
       Shanten.kokushi(m, p, s, z)
       Shanten.agari?(m, p, s, z, 0)

@@ -12,6 +12,8 @@ module PaiCalc
   module Shanten
     AGARI = -1
     MAX_MELDS = 4
+    TILES_PER_MELD = 3
+    EMPTY_HEAD_MISSING = 2
     CHIITOITSU_TARGET_PAIRS = 7
     CHIITOITSU_BASE_SHANTEN = 6
     KOKUSHI_BASE_SHANTEN = 13
@@ -68,7 +70,8 @@ module PaiCalc
     NO_HEAD_MELDS_4_CLEAR_MASK = ~(LANE_MASK << NO_HEAD_MELDS_4_SHIFT)
     WITH_HEAD_MELDS_4_CLEAR_MASK = ~(LANE_MASK << WITH_HEAD_MELDS_4_SHIFT)
 
-    private_constant :MAX_MELDS, :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_BASE_SHANTEN, :KOKUSHI_BASE_SHANTEN,
+    private_constant :MAX_MELDS, :TILES_PER_MELD, :EMPTY_HEAD_MISSING,
+                     :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_BASE_SHANTEN, :KOKUSHI_BASE_SHANTEN,
                      :COUNT_MASK, :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :LANE_BITS, :LANE_VALUE_BITS, :LANE_MASK, :FIVE_LANES_BITS,
                      :TEN_LANES_MASK, :FIVE_LANES_MASK, :ALL_LANES_GUARD_BIT,
@@ -91,10 +94,10 @@ module PaiCalc
       suit_lut = LUT.suit_lut
       honor_lut = LUT.honor_lut
 
-      manzu_entry = suit_lut[m & INDEX_MASK]
-      pinzu_entry = suit_lut[p & INDEX_MASK]
-      souzu_entry = suit_lut[s & INDEX_MASK]
-      honor_entry = honor_lut[z & INDEX_MASK]
+      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
+      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
+      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
+      honor_entry = z.zero? ? 0 : honor_lut[z & INDEX_MASK]
 
       best = regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, MAX_MELDS - open_melds)
       skip_special_hands = (open_melds > 0) || (best == AGARI)
@@ -116,10 +119,10 @@ module PaiCalc
       honor_lut = LUT.honor_lut
 
       regular_from_lut(
-        suit_lut[m & INDEX_MASK],
-        suit_lut[p & INDEX_MASK],
-        suit_lut[s & INDEX_MASK],
-        honor_lut[z & INDEX_MASK],
+        m.zero? ? 0 : suit_lut[m & INDEX_MASK],
+        p.zero? ? 0 : suit_lut[p & INDEX_MASK],
+        s.zero? ? 0 : suit_lut[s & INDEX_MASK],
+        z.zero? ? 0 : honor_lut[z & INDEX_MASK],
         MAX_MELDS - open_melds
       )
     end
@@ -211,21 +214,83 @@ module PaiCalc
     end
     private_class_method :kokushi_from_hand
 
-    # Combines 4 precomputed LUT entries using the same 50-bit packed lane format (ZERO allocations).
+    # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
+    # Empty suits are passed as 0 and skipped directly because an empty suit is an exact identity
+    # element for convolution across all SUIT_LUT and HONOR_LUT entries.
     def regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
       return min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry) - 1 if required_melds.zero?
+      return regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds) if souzu_entry.zero?
 
-      merged = convolve_entries(honor_entry, manzu_entry, required_melds)
-      merged = convolve_entries(merged, pinzu_entry, required_melds)
-      min_missing_for_final_entry(merged, souzu_entry, required_melds) - 1
+      merged =
+        if honor_entry.zero?
+          manzu_entry
+        elsif manzu_entry.zero?
+          honor_entry
+        else
+          convolve_entries(honor_entry, manzu_entry, required_melds)
+        end
+
+      unless pinzu_entry.zero?
+        merged = merged.zero? ? pinzu_entry : convolve_entries(merged, pinzu_entry, required_melds)
+      end
+
+      if merged.zero?
+        ((souzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+      else
+        min_missing_for_final_entry(merged, souzu_entry, required_melds) - 1
+      end
     end
     private_class_method :regular_from_lut
 
+    def regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds)
+      if pinzu_entry.zero?
+        if honor_entry.zero?
+          return (required_melds * TILES_PER_MELD) + EMPTY_HEAD_MISSING - 1 if manzu_entry.zero?
+
+          return ((manzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        end
+        if manzu_entry.zero?
+          return ((honor_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        end
+
+        return min_missing_for_final_entry(honor_entry, manzu_entry, required_melds) - 1
+      end
+
+      merged =
+        if honor_entry.zero?
+          manzu_entry
+        elsif manzu_entry.zero?
+          honor_entry
+        else
+          convolve_entries(honor_entry, manzu_entry, required_melds)
+        end
+
+      if merged.zero?
+        ((pinzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+      else
+        min_missing_for_final_entry(merged, pinzu_entry, required_melds) - 1
+      end
+    end
+    private_class_method :regular_without_souzu
+
     def min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-      best = (honor_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
-      candidate = (manzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK; best = candidate if candidate < best
-      candidate = (pinzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK; best = candidate if candidate < best
-      candidate = (souzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK; best = candidate if candidate < best
+      best = EMPTY_HEAD_MISSING
+      unless honor_entry.zero?
+        candidate = (honor_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+        best = candidate if candidate < best
+      end
+      unless manzu_entry.zero?
+        candidate = (manzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+        best = candidate if candidate < best
+      end
+      unless pinzu_entry.zero?
+        candidate = (pinzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+        best = candidate if candidate < best
+      end
+      unless souzu_entry.zero?
+        candidate = (souzu_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+        best = candidate if candidate < best
+      end
       best
     end
     private_class_method :min_missing_for_head_only

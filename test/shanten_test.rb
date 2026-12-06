@@ -92,6 +92,32 @@ class ShantenTest < Minitest::Test
     assert_equal Shanten.regular(m, p, s, z, 1), Shanten.calculate(m, p, s, z, 1)
   end
 
+  def test_sparse_suit_shortcuts_match_independent_oracle
+    oracle = IndependentShantenOracle.new
+    sparse_hands = [
+      ["23456m234p56788s", 0],    # 3-suit (z == 0)
+      ["234p56788s11122z", 0],    # 3-suit (m == 0)
+      ["23456m56788s111z", 0],    # 3-suit (p == 0)
+      ["23456m234p11122z", 0],    # 3-suit (s == 0)
+      ["2345678m111223z", 0],     # 2-suit Honitsu (p == s == 0)
+      ["123456p1112233z", 0],     # 2-suit Honitsu (m == s == 0)
+      ["123456m7789999p", 0],     # 2-suit (s == z == 0)
+      ["1112345678999m", 0],      # 1-suit Chinitsu (p == s == z == 0)
+      ["1111222233334z", 0],      # 1-suit pure honors with 4-of-a-kinds
+      ["1111m", 3],               # 1-suit 4-of-a-kind with 3 open melds
+      ["5z", 4],                  # 1-suit with 4 open melds (required_melds == 0)
+      ["", 0]                     # all 4 suits empty
+    ]
+
+    sparse_hands.each do |notation, open_melds|
+      m, p, s, z = Hand.parse(notation)
+      counts = counts_from_hand(m, p, s, z)
+      expected = oracle.regular_shanten(counts, open_melds)
+      assert_equal expected, Shanten.regular(m, p, s, z, open_melds),
+                   "Mismatch on sparse hand #{notation.inspect} (open_melds=#{open_melds})"
+    end
+  end
+
   # Independent reference oracle: exact minimum missing tiles via direct enumeration of all
   # valid single-suit targets (0..4 per rank), completely independent of the packed LUT code.
   def test_lut_matches_independent_oracle_on_randomized_hands
@@ -139,6 +165,10 @@ class ShantenTest < Minitest::Test
     9.times { |rank| counts[18 + rank].times { s = Hand.add_tile(s, rank) } }
     7.times { |rank| counts[27 + rank].times { z = Hand.add_tile(z, rank) } }
     [m, p, s, z]
+  end
+
+  def counts_from_hand(m, p, s, z)
+    Array.new(Hand::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(m, p, s, z, tile_id) }
   end
 
   # Completely independent mathematical oracle computing exact regular shanten by
