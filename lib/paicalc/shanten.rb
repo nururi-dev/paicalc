@@ -21,7 +21,13 @@ module PaiCalc
     LOW_TERMINAL_SHIFT = Hand::COUNT_SHIFT_BASE
     HIGH_TERMINAL_SHIFT = Hand::COUNT_SHIFT_BASE + (Hand::TERMINAL_HIGH_RANK * Hand::COUNT_BITS_PER_RANK)
 
+    LANE_BITS = LUT::LANE_BITS
+    LANE_VALUE_BITS = LUT::LANE_VALUE_BITS
     LANE_MASK = LUT::LANE_MASK
+    FIVE_LANES_BITS = LUT::HEAD_LANE_OFFSET * LANE_BITS
+    TEN_LANES_MASK = (1 << (LUT::LANE_COUNT * LANE_BITS)) - 1
+    FIVE_LANES_MASK = (1 << FIVE_LANES_BITS) - 1
+    ALL_LANES_GUARD_BIT = LUT::ALL_LANES_GUARD_BIT
     NO_HEAD_MELDS_1_SHIFT = LUT::NO_HEAD_MELDS_1_SHIFT
     NO_HEAD_MELDS_2_SHIFT = LUT::NO_HEAD_MELDS_2_SHIFT
     NO_HEAD_MELDS_3_SHIFT = LUT::NO_HEAD_MELDS_3_SHIFT
@@ -35,13 +41,48 @@ module PaiCalc
     KINDS_SHIFT = LUT::KINDS_SHIFT
     SUMMARY_MASK = LUT::SUMMARY_MASK
 
+    BOTH_HALVES_MULTIPLIER = (1 << FIVE_LANES_BITS) + 1
+    SHIFT1_KEEP_MASK = ((1 << NO_HEAD_MELDS_4_SHIFT) - 1) * BOTH_HALVES_MULTIPLIER
+    SHIFT2_KEEP_MASK = ((1 << NO_HEAD_MELDS_3_SHIFT) - 1) * BOTH_HALVES_MULTIPLIER
+    SHIFT3_KEEP_MASK = ((1 << NO_HEAD_MELDS_2_SHIFT) - 1) * BOTH_HALVES_MULTIPLIER
+
+    FIVE_LANES_ONES_FROM_0 =
+      1 | (1 << NO_HEAD_MELDS_1_SHIFT) | (1 << NO_HEAD_MELDS_2_SHIFT) |
+      (1 << NO_HEAD_MELDS_3_SHIFT) | (1 << NO_HEAD_MELDS_4_SHIFT)
+    FIVE_LANES_ONES_FROM_1 =
+      (1 << NO_HEAD_MELDS_1_SHIFT) | (1 << NO_HEAD_MELDS_2_SHIFT) |
+      (1 << NO_HEAD_MELDS_3_SHIFT) | (1 << NO_HEAD_MELDS_4_SHIFT)
+    FIVE_LANES_ONES_FROM_2 = (1 << NO_HEAD_MELDS_2_SHIFT) | (1 << NO_HEAD_MELDS_3_SHIFT) | (1 << NO_HEAD_MELDS_4_SHIFT)
+
+    TEN_LANES_ONES_FROM_1 = FIVE_LANES_ONES_FROM_1 * BOTH_HALVES_MULTIPLIER
+    TEN_LANES_ONES_FROM_2 = FIVE_LANES_ONES_FROM_2 * BOTH_HALVES_MULTIPLIER
+    TEN_LANES_ONES_FROM_3 = ((1 << NO_HEAD_MELDS_3_SHIFT) | (1 << NO_HEAD_MELDS_4_SHIFT)) * BOTH_HALVES_MULTIPLIER
+
+    TEN_LANES_GUARD_FROM_1 = TEN_LANES_ONES_FROM_1 << LANE_VALUE_BITS
+    TEN_LANES_GUARD_FROM_2 = TEN_LANES_ONES_FROM_2 << LANE_VALUE_BITS
+    TEN_LANES_GUARD_FROM_3 = TEN_LANES_ONES_FROM_3 << LANE_VALUE_BITS
+    FIVE_LANES_GUARD_FROM_0 = FIVE_LANES_ONES_FROM_0 << LANE_VALUE_BITS
+    FIVE_LANES_GUARD_FROM_1 = FIVE_LANES_ONES_FROM_1 << LANE_VALUE_BITS
+    FIVE_LANES_GUARD_FROM_2 = FIVE_LANES_ONES_FROM_2 << LANE_VALUE_BITS
+
+    NO_HEAD_MELDS_4_CLEAR_MASK = ~(LANE_MASK << NO_HEAD_MELDS_4_SHIFT)
+    WITH_HEAD_MELDS_4_CLEAR_MASK = ~(LANE_MASK << WITH_HEAD_MELDS_4_SHIFT)
+
     private_constant :MAX_MELDS, :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_BASE_SHANTEN, :KOKUSHI_BASE_SHANTEN,
                      :COUNT_MASK, :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
-                     :LANE_MASK, :NO_HEAD_MELDS_1_SHIFT, :NO_HEAD_MELDS_2_SHIFT,
+                     :LANE_BITS, :LANE_VALUE_BITS, :LANE_MASK, :FIVE_LANES_BITS,
+                     :TEN_LANES_MASK, :FIVE_LANES_MASK, :ALL_LANES_GUARD_BIT,
+                     :NO_HEAD_MELDS_1_SHIFT, :NO_HEAD_MELDS_2_SHIFT,
                      :NO_HEAD_MELDS_3_SHIFT, :NO_HEAD_MELDS_4_SHIFT,
                      :WITH_HEAD_MELDS_0_SHIFT, :WITH_HEAD_MELDS_1_SHIFT, :WITH_HEAD_MELDS_2_SHIFT,
                      :WITH_HEAD_MELDS_3_SHIFT, :WITH_HEAD_MELDS_4_SHIFT,
-                     :PAIRS_SHIFT, :KINDS_SHIFT, :SUMMARY_MASK
+                     :PAIRS_SHIFT, :KINDS_SHIFT, :SUMMARY_MASK,
+                     :BOTH_HALVES_MULTIPLIER, :SHIFT1_KEEP_MASK, :SHIFT2_KEEP_MASK, :SHIFT3_KEEP_MASK,
+                     :FIVE_LANES_ONES_FROM_0, :FIVE_LANES_ONES_FROM_1, :FIVE_LANES_ONES_FROM_2,
+                     :TEN_LANES_ONES_FROM_1, :TEN_LANES_ONES_FROM_2, :TEN_LANES_ONES_FROM_3,
+                     :TEN_LANES_GUARD_FROM_1, :TEN_LANES_GUARD_FROM_2, :TEN_LANES_GUARD_FROM_3,
+                     :FIVE_LANES_GUARD_FROM_0, :FIVE_LANES_GUARD_FROM_1, :FIVE_LANES_GUARD_FROM_2,
+                     :NO_HEAD_MELDS_4_CLEAR_MASK, :WITH_HEAD_MELDS_4_CLEAR_MASK
 
     module_function
 
@@ -190,106 +231,92 @@ module PaiCalc
     private_class_method :min_missing_for_head_only
 
     # Convolves two packed LUT entries (each holding 0..4 melds with/without head) into a single
-    # packed 50-bit Fixnum entry. Uses zero heap allocations.
+    # packed 50-bit Fixnum entry using branchless 10-lane / 5-lane SWAR parallel min (zero allocations).
+    # Every valid lane sum is at most 14 (< 16), so the 5th guard bit never overflows.
     def convolve_entries(left_entry, right_entry, required_melds)
-      left_m1  = (left_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK
-      left_m2  = (left_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK
-      left_m3  = (left_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK
-      left_m4  = (left_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK
-      left_hm0 = (left_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
-      left_hm1 = (left_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
-      left_hm2 = (left_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
-      left_hm3 = (left_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
-      left_hm4 = (left_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+      left_lanes = left_entry & TEN_LANES_MASK
+      right_lanes = right_entry & TEN_LANES_MASK
 
-      right_m1  = (right_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK
-      right_m2  = (right_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK
-      right_m3  = (right_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK
-      right_m4  = (right_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK
-      right_hm0 = (right_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
-      right_hm1 = (right_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
-      right_hm2 = (right_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
-      right_hm3 = (right_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
-      right_hm4 = (right_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+      # Initial min(left, right) covers j = 0 (left + 0) and k = j (0 + right) for all 10 lanes.
+      difference = (left_lanes | ALL_LANES_GUARD_BIT) - right_lanes
+      wins = difference & ALL_LANES_GUARD_BIT
+      accumulated = left_lanes ^ ((left_lanes ^ right_lanes) & (wins - (wins >> LANE_VALUE_BITS)))
 
-      merged_hm4 = 0
-      if required_melds >= 4
-        merged_hm4 = left_hm4
-        candidate = left_hm3 + right_m1; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_hm2 + right_m2; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_hm1 + right_m3; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_hm0 + right_m4; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_m4 + right_hm0; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_m3 + right_hm1; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_m2 + right_hm2; merged_hm4 = candidate if candidate < merged_hm4
-        candidate = left_m1 + right_hm3; merged_hm4 = candidate if candidate < merged_hm4
-        merged_hm4 = right_hm4 if right_hm4 < merged_hm4
-      end
+      # Part 1: left.{A,B}[k - j] + right.A[j] across both halves simultaneously.
+      right_no_head = (right_lanes >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK
+      candidate = ((left_lanes & SHIFT1_KEEP_MASK) << NO_HEAD_MELDS_1_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_1)
+      difference = (accumulated | TEN_LANES_GUARD_FROM_1) - candidate
+      wins = difference & TEN_LANES_GUARD_FROM_1
+      accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
 
-      merged_hm3 = 0
-      if required_melds >= 3
-        merged_hm3 = left_hm3
-        candidate = left_hm2 + right_m1; merged_hm3 = candidate if candidate < merged_hm3
-        candidate = left_hm1 + right_m2; merged_hm3 = candidate if candidate < merged_hm3
-        candidate = left_hm0 + right_m3; merged_hm3 = candidate if candidate < merged_hm3
-        candidate = left_m3 + right_hm0; merged_hm3 = candidate if candidate < merged_hm3
-        candidate = left_m2 + right_hm1; merged_hm3 = candidate if candidate < merged_hm3
-        candidate = left_m1 + right_hm2; merged_hm3 = candidate if candidate < merged_hm3
-        merged_hm3 = right_hm3 if right_hm3 < merged_hm3
-      end
-
-      merged_hm2 = 0
       if required_melds >= 2
-        merged_hm2 = left_hm2
-        candidate = left_hm1 + right_m1; merged_hm2 = candidate if candidate < merged_hm2
-        candidate = left_hm0 + right_m2; merged_hm2 = candidate if candidate < merged_hm2
-        candidate = left_m2 + right_hm0; merged_hm2 = candidate if candidate < merged_hm2
-        candidate = left_m1 + right_hm1; merged_hm2 = candidate if candidate < merged_hm2
-        merged_hm2 = right_hm2 if right_hm2 < merged_hm2
+        right_no_head = (right_lanes >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK
+        candidate = ((left_lanes & SHIFT2_KEEP_MASK) << NO_HEAD_MELDS_2_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_2)
+        difference = (accumulated | TEN_LANES_GUARD_FROM_2) - candidate
+        wins = difference & TEN_LANES_GUARD_FROM_2
+        accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+
+        if required_melds >= 3
+          right_no_head = (right_lanes >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK
+          candidate =
+            ((left_lanes & SHIFT3_KEEP_MASK) << NO_HEAD_MELDS_3_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_3)
+          difference = (accumulated | TEN_LANES_GUARD_FROM_3) - candidate
+          wins = difference & TEN_LANES_GUARD_FROM_3
+          accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+
+          if required_melds >= 4
+            # j = 4 only needs B[4] = left.B[0] + right.A[4] (A[4] = 0 + right.A[4] is already in accumulated).
+            candidate_b4 = ((left_lanes >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                           ((right_lanes >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK)
+            current_b4 = (accumulated >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+            if candidate_b4 < current_b4
+              accumulated = (accumulated & WITH_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << WITH_HEAD_MELDS_4_SHIFT)
+            end
+          end
+        end
       end
 
-      merged_hm1 = left_hm1
-      candidate = left_hm0 + right_m1; merged_hm1 = candidate if candidate < merged_hm1
-      candidate = left_m1 + right_hm0; merged_hm1 = candidate if candidate < merged_hm1
-      merged_hm1 = right_hm1 if right_hm1 < merged_hm1
+      # Part 2: left.A[k - j] + right.B[j] into the upper 5 (with-head) lanes.
+      accumulated_no_head = accumulated & FIVE_LANES_MASK
+      accumulated_with_head = accumulated >> FIVE_LANES_BITS
+      left_no_head = left_lanes & FIVE_LANES_MASK
 
-      merged_hm0 = (left_hm0 < right_hm0) ? left_hm0 : right_hm0
+      right_with_head = (right_lanes >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+      candidate = left_no_head + (right_with_head * FIVE_LANES_ONES_FROM_0)
+      difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_0) - candidate
+      wins = difference & FIVE_LANES_GUARD_FROM_0
+      accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
 
-      merged_m4 = 0
-      if required_melds >= 4
-        merged_m4 = left_m4
-        candidate = left_m3 + right_m1; merged_m4 = candidate if candidate < merged_m4
-        candidate = left_m2 + right_m2; merged_m4 = candidate if candidate < merged_m4
-        candidate = left_m1 + right_m3; merged_m4 = candidate if candidate < merged_m4
-        merged_m4 = right_m4 if right_m4 < merged_m4
-      end
-
-      merged_m3 = 0
-      if required_melds >= 3
-        merged_m3 = left_m3
-        candidate = left_m2 + right_m1; merged_m3 = candidate if candidate < merged_m3
-        candidate = left_m1 + right_m2; merged_m3 = candidate if candidate < merged_m3
-        merged_m3 = right_m3 if right_m3 < merged_m3
-      end
-
-      merged_m2 = 0
       if required_melds >= 2
-        merged_m2 = left_m2
-        candidate = left_m1 + right_m1; merged_m2 = candidate if candidate < merged_m2
-        merged_m2 = right_m2 if right_m2 < merged_m2
+        right_with_head = (right_lanes >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
+        candidate = ((left_no_head << NO_HEAD_MELDS_1_SHIFT) & FIVE_LANES_MASK) +
+                    (right_with_head * FIVE_LANES_ONES_FROM_1)
+        difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_1) - candidate
+        wins = difference & FIVE_LANES_GUARD_FROM_1
+        accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+
+        if required_melds >= 3
+          right_with_head = (right_lanes >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
+          candidate = ((left_no_head << NO_HEAD_MELDS_2_SHIFT) & FIVE_LANES_MASK) +
+                      (right_with_head * FIVE_LANES_ONES_FROM_2)
+          difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_2) - candidate
+          wins = difference & FIVE_LANES_GUARD_FROM_2
+          accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+
+          if required_melds >= 4
+            # j = 3 only needs B[4] = left.A[1] + right.B[3] (B[3] = 0 + right.B[3] is already in accumulated).
+            candidate_b4 = ((left_no_head >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                           ((right_lanes >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK)
+            current_b4 = (accumulated_with_head >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK
+            if candidate_b4 < current_b4
+              accumulated_with_head =
+                (accumulated_with_head & NO_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << NO_HEAD_MELDS_4_SHIFT)
+            end
+          end
+        end
       end
 
-      merged_m1 = (left_m1 < right_m1) ? left_m1 : right_m1
-
-      (merged_m1 << NO_HEAD_MELDS_1_SHIFT) |
-        (merged_m2 << NO_HEAD_MELDS_2_SHIFT) |
-        (merged_m3 << NO_HEAD_MELDS_3_SHIFT) |
-        (merged_m4 << NO_HEAD_MELDS_4_SHIFT) |
-        (merged_hm0 << WITH_HEAD_MELDS_0_SHIFT) |
-        (merged_hm1 << WITH_HEAD_MELDS_1_SHIFT) |
-        (merged_hm2 << WITH_HEAD_MELDS_2_SHIFT) |
-        (merged_hm3 << WITH_HEAD_MELDS_3_SHIFT) |
-        (merged_hm4 << WITH_HEAD_MELDS_4_SHIFT)
+      accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS)
     end
     private_class_method :convolve_entries
 
