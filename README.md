@@ -9,20 +9,21 @@ A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine
 - **100% Pure Ruby & Zero Runtime Dependencies**: Uses only Ruby standard library (`digest`, `fileutils`).
 - **Strict Zero Heap Allocation (`alloc = 0`)**: Every hot-path operation (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) allocates `0` Ruby heap objects after YJIT warmup (`GC.stat(:total_allocated_objects)` delta == 0).
 - **Bit-Packed Fixnum Representation**: Each suit (`m`, `p`, `s`, `z`) is a single 55-bit positive Fixnum, and declared melds (`chii`/`pon`/`kan`/`ankan`) fit in a single 56-bit Fixnum. Drawing or discarding a tile is a single integer addition or subtraction.
-- **Exact O(1) Lookup-Table Shanten**: Precomputes full single-suit ($5^9 = 1,953,125$) and honor ($5^7 = 78,125$) minimum-missing-tile tables at startup with zero DFS or recursion during lookup, backed by an automatic on-disk binary cache (~25 ms warm boot).
+- **Exact O(1) Lookup-Table Shanten & SWAR Convolution**: Precomputes full single-suit ($5^9 = 1,953,125$) and honor ($5^7 = 78,125$) minimum-missing-tile tables at startup (automatic ~25 ms on-disk binary cache) and combines suits via branchless 10-lane SWAR min-plus convolution, empty-suit identity skipping, and 3-suit partial-convolution reuse in `Waits`.
 - **Tenhou / Jantama Scoring with 高点法**: Iterative, zero-recursion decomposition evaluating all yaku, fu, yakuman, and highest-scoring wait interpretations.
 
 ## Benchmark (Ruby 4.0.10 + YJIT, arm64)
 
 | Operation | Throughput | Latency | Heap Allocations |
 |---|---:|---:|---:|
-| `PaiCalc.boot!` (binary cache) | — | `23 ms` | startup only |
-| `Shanten.regular` (O(1) LUT) | `4,523,250 ops/s` | `221.1 ns/op` | `0` |
-| `Shanten.calculate` (O(1) LUT) | `2,320,401 ops/s` | `431.0 ns/op` | `0` |
-| `Waits.waits_mask` (34-tile scan) | `75,608 ops/s` | `13.2 µs/op` | `0` |
-| `Furiten.furiten?` (bitwise O(1)) | `23,406,048+ ops/s` | `~25–43 ns/op` | `0` |
-| `Scoring.evaluate` (Pinfu / Tanyao) | `395,911 ops/s` | `2.53 µs/op` | `0` |
-| `Scoring.evaluate` (Complex Chinitsu) | `52,492 ops/s` | `19.05 µs/op` | `0` |
+| `PaiCalc.boot!` (binary cache) | — | `25 ms` | startup only |
+| `Shanten.regular` (O(1) LUT) | `5,687,635 ops/s` | `175.8 ns/op` | `0` |
+| `Shanten.calculate` (O(1) LUT) | `4,763,152 ops/s` | `209.9 ns/op` | `0` |
+| `Waits.waits_mask` (4-suit tenpai) | `705,766 ops/s` | `1.42 µs/op` | `0` |
+| `Waits.waits_mask` (1-suit chuuren) | `942,063 ops/s` | `1.06 µs/op` | `0` |
+| `Furiten.furiten?` (bitwise O(1)) | `41,725,779 ops/s` | `24.0 ns/op` | `0` |
+| `Scoring.evaluate` (Pinfu / Tanyao) | `452,407 ops/s` | `2.21 µs/op` | `0` |
+| `Scoring.evaluate` (Complex Chinitsu) | `54,582 ops/s` | `18.32 µs/op` | `0` |
 
 Run locally via:
 
@@ -117,7 +118,7 @@ exe/paicalc --no-cache 23456m234p678s11z
 `paicalc` is an independent, from-scratch Pure Ruby implementation without porting or copying external source code. However, its mathematical formulation—exact minimum-missing-tile dynamic programming that handles 4-of-a-kind and isolated-tile corner cases, precomputed suit lookup tables, and min-plus convolution—owes much to the foundational research and public writings of the Japanese Mahjong algorithm community:
 
 - **tomohxx** ([tomohxx/shanten-number](https://github.com/tomohxx/shanten-number)) — Rigorous replacement-distance formulation of shanten calculation and precomputed DP table techniques addressing 4-of-a-kind and isolated-tile edge cases.
-- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and low-level bit optimization.
+- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and SIMD/bit-level optimization, which also inspired adapting branchless SWAR convolution and partial-convolution reuse for Pure Ruby / YJIT.
 - **あら (ara)** (*あらの（一人）麻雀研究所* / *麻雀C言語プログラム集*) — Pioneering long-standing work popularizing suit lookup tables and Mahjong hand calculation algorithms in the Japanese developer community.
 - **zurukumo** ([ネット上の向聴数計算アルゴリズムの知見に勝手に補足する](https://zenn.dev/zurukumo/articles/3439454bad1f0a)) — Clear synthesis of shanten algorithm literature and accelerated lookup-table construction techniques.
 
