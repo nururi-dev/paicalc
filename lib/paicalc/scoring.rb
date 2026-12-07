@@ -481,13 +481,13 @@ module PaiCalc
 
     def evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
-      dealer = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT).nobits?(CONTEXT_WIND_MASK)
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
+      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
 
       pure_thirteen_wait = (Hand.tile_count_by_id(m, p, s, z, win_tile) == 2)
       yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
-      yaku |= YAKU_TENHOU if scoring_context.anybits?(CONTEXT_TENHOU) && dealer && tsumo
-      yaku |= YAKU_CHIHOU if scoring_context.anybits?(CONTEXT_CHIHOU) && !dealer && tsumo
+      yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
+      yaku |= YAKU_CHIHOU if ((scoring_context & CONTEXT_CHIHOU) != 0) && !dealer && tsumo
       return yaku if result_mode == RESULT_MODE_YAKU
 
       pack_points(0, 0, count_yakuman_bits(yaku), scoring_context)
@@ -775,7 +775,7 @@ module PaiCalc
     def best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
       declared_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
 
       best_score = 0
       best_rank = 0
@@ -836,11 +836,11 @@ module PaiCalc
       yakuman = count_yakuman_bits(yaku)
       return pack_points(0, 0, yakuman, scoring_context) if yakuman > 0
 
-      menzen = scoring_context.anybits?(SCORING_MENZEN_BIT)
+      menzen = (scoring_context & SCORING_MENZEN_BIT) != 0
       yaku_han = count_normal_han(yaku, menzen)
       return 0 if yaku_han.zero?
 
-      pinfu = yaku.anybits?(YAKU_PINFU)
+      pinfu = (yaku & YAKU_PINFU) != 0
       total_fu = calculate_regular_fu(packed_melds, head, wait_type, ron_opened_index, pinfu, scoring_context)
       dora_total = (scoring_context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK
       pack_points(yaku_han + dora_total, total_fu, 0, scoring_context)
@@ -852,25 +852,25 @@ module PaiCalc
     # =========================================================================
 
     def evaluate_chiitoitsu_yaku(all_tiles_mask, scoring_context)
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
-      dealer = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT).nobits?(CONTEXT_WIND_MASK)
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
+      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
 
       yaku = YAKU_CHIITOITSU
-      yaku |= YAKU_TENHOU if scoring_context.anybits?(CONTEXT_TENHOU) && dealer && tsumo
-      yaku |= YAKU_CHIHOU if scoring_context.anybits?(CONTEXT_CHIHOU) && !dealer && tsumo
-      yaku |= YAKU_TSUUIISOU if all_tiles_mask.nobits?(~Hand::HONOR_MASK)
+      yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
+      yaku |= YAKU_CHIHOU if ((scoring_context & CONTEXT_CHIHOU) != 0) && !dealer && tsumo
+      yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::HONOR_MASK).zero?
       return yaku if count_yakuman_bits(yaku) > 0
 
       yaku |= situational_yaku_for(scoring_context, true, tsumo)
-      yaku |= YAKU_TANYAO if all_tiles_mask.nobits?(Hand::NON_SIMPLE_MASK)
-      yaku |= YAKU_HONROUTOU if all_tiles_mask.nobits?(Hand::SIMPLE_MASK)
+      yaku |= YAKU_TANYAO if (all_tiles_mask & Hand::NON_SIMPLE_MASK).zero?
+      yaku |= YAKU_HONROUTOU if (all_tiles_mask & Hand::SIMPLE_MASK).zero?
       yaku | flush_yaku_for(all_tiles_mask)
     end
     private_class_method :evaluate_chiitoitsu_yaku
 
     def evaluate_regular_yaku(packed_melds, head, wait_type, ron_opened_index, all_tiles_mask, scoring_context)
-      menzen = scoring_context.anybits?(SCORING_MENZEN_BIT)
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
+      menzen = (scoring_context & SCORING_MENZEN_BIT) != 0
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
       round_wind = (scoring_context >> CONTEXT_ROUND_WIND_SHIFT) & CONTEXT_WIND_MASK
       seat_wind = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK
       round_tile = EAST_TILE + round_wind
@@ -980,7 +980,7 @@ module PaiCalc
         (wait_type == WAIT_RYANMEN) &&
         !yakuhai_tile?(head, round_wind, seat_wind)
       yaku |= YAKU_PINFU if pinfu_eligible
-      yaku |= YAKU_TANYAO if all_tiles_mask.nobits?(Hand::NON_SIMPLE_MASK)
+      yaku |= YAKU_TANYAO if (all_tiles_mask & Hand::NON_SIMPLE_MASK).zero?
 
       peikou_eligible = menzen && (sequence_count >= 2)
       if peikou_eligible
@@ -990,7 +990,7 @@ module PaiCalc
       end
 
       yaku |= evaluate_sequence_yaku(manzu_sequences, pinzu_sequences, souzu_sequences)
-      yaku |= YAKU_SANSHOKU_DOUKOU if (manzu_triplets & pinzu_triplets).anybits?(souzu_triplets)
+      yaku |= YAKU_SANSHOKU_DOUKOU if (manzu_triplets & pinzu_triplets & souzu_triplets) != 0
       yaku |= YAKU_TOITOI if triplet_count == MELD_GOAL
       yaku |= YAKU_SANANKOU if concealed_triplet_count == 3
       yaku |= YAKU_SANKANTSU if quad_count == 3
@@ -1034,11 +1034,11 @@ module PaiCalc
 
     def evaluate_sequence_yaku(manzu_sequences, pinzu_sequences, souzu_sequences)
       yaku = 0
-      yaku |= YAKU_SANSHOKU_DOUJUN if (manzu_sequences & pinzu_sequences).anybits?(souzu_sequences)
+      yaku |= YAKU_SANSHOKU_DOUJUN if (manzu_sequences & pinzu_sequences & souzu_sequences) != 0
       ittsuu =
-        manzu_sequences.allbits?(ITTSUU_SEQUENCE_MASK) ||
-        pinzu_sequences.allbits?(ITTSUU_SEQUENCE_MASK) ||
-        souzu_sequences.allbits?(ITTSUU_SEQUENCE_MASK)
+        ((manzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
+        ((pinzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
+        ((souzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK)
       yaku |= YAKU_ITTSUU if ittsuu
       yaku
     end
@@ -1046,13 +1046,13 @@ module PaiCalc
 
     # Honroutou / Junchan / Chanta (mutually exclusive)
     def evaluate_terminal_yaku(all_tiles_mask, head, all_terminal_melds, all_non_simple_melds, sequence_count)
-      return YAKU_HONROUTOU if all_tiles_mask.nobits?(Hand::SIMPLE_MASK)
+      return YAKU_HONROUTOU if (all_tiles_mask & Hand::SIMPLE_MASK).zero?
       return 0 if sequence_count.zero?
 
-      terminal_head = Hand::TERMINAL_MASK.anybits?(1 << head)
+      terminal_head = (Hand::TERMINAL_MASK & (1 << head)) != 0
       return YAKU_JUNCHAN if all_terminal_melds && terminal_head
 
-      non_simple_head = Hand::NON_SIMPLE_MASK.anybits?(1 << head)
+      non_simple_head = (Hand::NON_SIMPLE_MASK & (1 << head)) != 0
       return YAKU_CHANTA if all_non_simple_melds && non_simple_head
 
       0
@@ -1060,8 +1060,8 @@ module PaiCalc
     private_class_method :evaluate_terminal_yaku
 
     def calculate_regular_fu(packed_melds, head, wait_type, ron_opened_index, pinfu, scoring_context)
-      menzen = scoring_context.anybits?(SCORING_MENZEN_BIT)
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
+      menzen = (scoring_context & SCORING_MENZEN_BIT) != 0
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
       return PINFU_TSUMO_FU if pinfu && tsumo
       return PINFU_RON_FU if pinfu && !tsumo
 
@@ -1093,7 +1093,7 @@ module PaiCalc
 
         triplet_or_quad = (meld_type != PACKED_SEQUENCE_CLOSED) && (meld_type != PACKED_SEQUENCE_OPEN)
         if triplet_or_quad
-          non_simple = Hand::NON_SIMPLE_MASK.anybits?(1 << base)
+          non_simple = (Hand::NON_SIMPLE_MASK & (1 << base)) != 0
           simple_fu =
             case meld_type
             when PACKED_TRIPLET_OPEN   then TRIPLET_OPEN_SIMPLE_FU
@@ -1116,8 +1116,8 @@ module PaiCalc
     private_class_method :calculate_regular_fu
 
     def pack_points(total_han, total_fu, yakuman_multiplier, scoring_context)
-      tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
-      dealer = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT).nobits?(CONTEXT_WIND_MASK)
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
+      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
       honba = (scoring_context >> CONTEXT_HONBA_SHIFT) & CONTEXT_HONBA_MASK
 
       base = base_points_for(total_han, total_fu, yakuman_multiplier)
@@ -1182,19 +1182,19 @@ module PaiCalc
     def situational_yaku_for(context, menzen, tsumo)
       yaku = 0
       if menzen
-        if context.anybits?(CONTEXT_DOUBLE_RIICHI)
+        if (context & CONTEXT_DOUBLE_RIICHI) != 0
           yaku |= YAKU_DOUBLE_RIICHI
-        elsif context.anybits?(CONTEXT_RIICHI)
+        elsif (context & CONTEXT_RIICHI) != 0
           yaku |= YAKU_RIICHI
         end
-        riichi_declared = yaku.anybits?(YAKU_RIICHI | YAKU_DOUBLE_RIICHI)
-        yaku |= YAKU_IPPATSU if context.anybits?(CONTEXT_IPPATSU) && riichi_declared
+        riichi_declared = (yaku & (YAKU_RIICHI | YAKU_DOUBLE_RIICHI)) != 0
+        yaku |= YAKU_IPPATSU if ((context & CONTEXT_IPPATSU) != 0) && riichi_declared
         yaku |= YAKU_MENZEN_TSUMO if tsumo
       end
 
-      yaku |= YAKU_RINSHAN if context.anybits?(CONTEXT_RINSHAN) && tsumo
-      yaku |= YAKU_CHANKAN if context.anybits?(CONTEXT_CHANKAN) && !tsumo
-      if context.anybits?(CONTEXT_HAITEI)
+      yaku |= YAKU_RINSHAN if ((context & CONTEXT_RINSHAN) != 0) && tsumo
+      yaku |= YAKU_CHANKAN if ((context & CONTEXT_CHANKAN) != 0) && !tsumo
+      if (context & CONTEXT_HAITEI) != 0
         yaku |= tsumo ? YAKU_HAITEI : YAKU_HOUTEI
       end
       yaku
@@ -1202,12 +1202,12 @@ module PaiCalc
     private_class_method :situational_yaku_for
 
     def flush_yaku_for(all_tiles_mask)
-      manzu_present = all_tiles_mask.anybits?(SUIT_MASK_9 << MANZU_OFFSET) ? 1 : 0
-      pinzu_present = all_tiles_mask.anybits?(SUIT_MASK_9 << PINZU_OFFSET) ? 1 : 0
-      souzu_present = all_tiles_mask.anybits?(SUIT_MASK_9 << SOUZU_OFFSET) ? 1 : 0
+      manzu_present = (all_tiles_mask & (SUIT_MASK_9 << MANZU_OFFSET)).zero? ? 0 : 1
+      pinzu_present = (all_tiles_mask & (SUIT_MASK_9 << PINZU_OFFSET)).zero? ? 0 : 1
+      souzu_present = (all_tiles_mask & (SUIT_MASK_9 << SOUZU_OFFSET)).zero? ? 0 : 1
       return 0 unless (manzu_present + pinzu_present + souzu_present) == 1
 
-      all_tiles_mask.anybits?(Hand::HONOR_MASK) ? YAKU_HONITSU : YAKU_CHINITSU
+      (all_tiles_mask & Hand::HONOR_MASK).zero? ? YAKU_CHINITSU : YAKU_HONITSU
     end
     private_class_method :flush_yaku_for
 
