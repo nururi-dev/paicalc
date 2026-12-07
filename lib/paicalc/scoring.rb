@@ -120,6 +120,9 @@ module PaiCalc
     NO_HEAD_FOUND = -1
     MELD_GOAL = 4
 
+    RESULT_MODE_SCORE = :score
+    RESULT_MODE_YAKU  = :yaku
+
     CHUUREN_NONE      = 0
     CHUUREN_NORMAL    = 1
     CHUUREN_PURE_NINE = 2
@@ -251,6 +254,7 @@ module PaiCalc
                      :PACKED_MELD_TYPE_SHIFT, :PACKED_MELD_TYPE_MASK,
                      :DECOMPOSITION_COUNT_SHIFT, :DECOMPOSITION_MELDS_MASK, :DECOMPOSITION_INVALID, :SUBSET_EXHAUSTED,
                      :NO_RON_OPENED_MELD, :NO_HEAD_FOUND, :MELD_GOAL,
+                     :RESULT_MODE_SCORE, :RESULT_MODE_YAKU,
                      :CHUUREN_NONE, :CHUUREN_NORMAL, :CHUUREN_PURE_NINE,
                      :ITTSUU_SEQUENCE_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK
 
@@ -323,12 +327,12 @@ module PaiCalc
 
     # Evaluates the winning hand and returns a packed 53-bit score Fixnum (0 if invalid or no yaku).
     def evaluate(m, p, s, z, melds, win_tile, context)
-      resolve_best_hand(m, p, s, z, melds, win_tile, context, false)
+      resolve_best_hand(m, p, s, z, melds, win_tile, context, RESULT_MODE_SCORE)
     end
 
     # Evaluates the winning hand and returns the 45-bit Yaku bitmask for the best interpretation.
     def yaku_mask(m, p, s, z, melds, win_tile, context)
-      resolve_best_hand(m, p, s, z, melds, win_tile, context, true)
+      resolve_best_hand(m, p, s, z, melds, win_tile, context, RESULT_MODE_YAKU)
     end
 
     # Boundary helper (NOT hot-path): returns Array of Japanese yaku names for a yaku_mask.
@@ -344,7 +348,7 @@ module PaiCalc
     # Private Stage 1: Hand Form Dispatch (Kokushi / Chiitoitsu / Regular)
     # =========================================================================
 
-    def resolve_best_hand(m, p, s, z, melds, win_tile, context, return_yaku)
+    def resolve_best_hand(m, p, s, z, melds, win_tile, context, result_mode)
       invalid_win_tile = (win_tile < 0) || (win_tile >= TILE_KIND_COUNT)
       return 0 if invalid_win_tile
       return 0 if Hand.tile_count_by_id(m, p, s, z, win_tile).zero?
@@ -357,7 +361,7 @@ module PaiCalc
       # 1. Kokushi Musou (closed only, mutually exclusive with regular & chiitoitsu)
       closed_hand = declared_meld_count.zero?
       if closed_hand && (Shanten.kokushi(m, p, s, z) == AGARI)
-        return evaluate_kokushi(m, p, s, z, scoring_context, return_yaku)
+        return evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
       end
 
       all_tiles_mask = build_all_tiles_mask(m, p, s, z, melds, declared_meld_count)
@@ -381,12 +385,12 @@ module PaiCalc
       if Shanten.regular(m, p, s, z, declared_meld_count) == AGARI
         base_melds = pack_fixed_melds(melds, declared_meld_count)
         regular_result = evaluate_regular_hand(
-          m, p, s, z, base_melds, all_tiles_mask, scoring_context, score_rank(best_score), return_yaku
+          m, p, s, z, base_melds, all_tiles_mask, scoring_context, score_rank(best_score), result_mode
         )
         return regular_result unless regular_result.zero?
       end
 
-      return_yaku ? best_yaku : best_score
+      (result_mode == RESULT_MODE_YAKU) ? best_yaku : best_score
     end
     private_class_method :resolve_best_hand
 
@@ -411,7 +415,7 @@ module PaiCalc
     end
     private_class_method :build_scoring_context
 
-    def evaluate_kokushi(m, p, s, z, scoring_context, return_yaku)
+    def evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
       tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
       dealer = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT).nobits?(CONTEXT_WIND_MASK)
@@ -420,7 +424,7 @@ module PaiCalc
       yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
       yaku |= YAKU_TENHOU if scoring_context.anybits?(CONTEXT_TENHOU) && dealer && tsumo
       yaku |= YAKU_CHIHOU if scoring_context.anybits?(CONTEXT_CHIHOU) && !dealer && tsumo
-      return yaku if return_yaku
+      return yaku if result_mode == RESULT_MODE_YAKU
 
       pack_points(0, 0, count_yakuman_bits(yaku), scoring_context)
     end
@@ -443,9 +447,9 @@ module PaiCalc
     # =========================================================================
 
     # Searches candidate heads in the unique suit whose tile count is 2 (mod 3).
-    # Returns the best score (or yaku bitmask when return_yaku is true) if it beats floor_rank;
+    # Returns the best score (or yaku bitmask when result_mode is RESULT_MODE_YAKU) if it beats floor_rank;
     # otherwise returns 0 so the caller keeps the prior candidate (e.g. Chiitoitsu).
-    def evaluate_regular_hand(m, p, s, z, base_melds, all_tiles_mask, scoring_context, floor_rank, return_yaku)
+    def evaluate_regular_hand(m, p, s, z, base_melds, all_tiles_mask, scoring_context, floor_rank, result_mode)
       head_suit = identify_head_suit_offset(m, p, s, z)
       return 0 if head_suit == NO_HEAD_FOUND
 
@@ -472,7 +476,7 @@ module PaiCalc
         if ((target_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= 2
           candidate_score = evaluate_head_candidate(
             manzu_counts, pinzu_counts, souzu_counts, honor_counts,
-            head_suit, rank, base_melds, all_tiles_mask, scoring_context, false
+            head_suit, rank, base_melds, all_tiles_mask, scoring_context, RESULT_MODE_SCORE
           )
           candidate_rank = score_rank(candidate_score)
           if candidate_rank > best_rank
@@ -485,18 +489,18 @@ module PaiCalc
       end
 
       return 0 if best_head_rank == NO_HEAD_FOUND
-      return best_score unless return_yaku
+      return best_score if result_mode == RESULT_MODE_SCORE
 
       # Recompute yaku bitmask once for ONLY the winning head (zero overhead on evaluate!)
       evaluate_head_candidate(
         manzu_counts, pinzu_counts, souzu_counts, honor_counts,
-        head_suit, best_head_rank, base_melds, all_tiles_mask, scoring_context, true
+        head_suit, best_head_rank, base_melds, all_tiles_mask, scoring_context, RESULT_MODE_YAKU
       )
     end
     private_class_method :evaluate_regular_hand
 
     def evaluate_head_candidate(manzu_counts, pinzu_counts, souzu_counts, honor_counts,
-                                head_suit, head_rank, base_melds, all_tiles_mask, scoring_context, return_yaku)
+                                head_suit, head_rank, base_melds, all_tiles_mask, scoring_context, result_mode)
       pair_delta = 2 << (head_rank * COUNT_BITS)
       remaining_m = subtract_pair_if_suit(manzu_counts, head_suit, MANZU_OFFSET, pair_delta)
       remaining_p = subtract_pair_if_suit(pinzu_counts, head_suit, PINZU_OFFSET, pair_delta)
@@ -505,7 +509,7 @@ module PaiCalc
 
       best_decomposition_for_head(
         remaining_m, remaining_p, remaining_s, remaining_z,
-        head_suit + head_rank, base_melds, all_tiles_mask, scoring_context, return_yaku
+        head_suit + head_rank, base_melds, all_tiles_mask, scoring_context, result_mode
       )
     end
     private_class_method :evaluate_head_candidate
@@ -533,16 +537,16 @@ module PaiCalc
     private_class_method :identify_head_suit_offset
 
     # Enumerates all valid Manzu/Pinzu/Souzu meld decompositions for a fixed head
-    # and returns the best score (or winning yaku bitmask if return_yaku is true).
+    # and returns the best score (or winning yaku bitmask if result_mode is RESULT_MODE_YAKU).
     def best_decomposition_for_head(remaining_m, remaining_p, remaining_s, remaining_z,
-                                    head, base_melds, all_tiles_mask, scoring_context, return_yaku)
+                                    head, base_melds, all_tiles_mask, scoring_context, result_mode)
       declared_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
       honor_decomposition = decompose_honors(remaining_z, base_melds, declared_meld_count)
       return 0 if honor_decomposition == DECOMPOSITION_INVALID
 
       best_suit_decomposition(
         remaining_m, remaining_p, remaining_s, MANZU_OFFSET,
-        honor_decomposition, head, all_tiles_mask, scoring_context, 0, return_yaku
+        honor_decomposition, head, all_tiles_mask, scoring_context, 0, result_mode
       )
     end
     private_class_method :best_decomposition_for_head
@@ -550,23 +554,27 @@ module PaiCalc
     # Fixed 3-stage suit decomposition search (Manzu -> Pinzu -> Souzu -> HONOR_OFFSET base case)
     # via argument shifting, keeping nesting shallow with zero heap allocations.
     def best_suit_decomposition(current_suit, next_suit, after_next_suit, suit_offset,
-                                prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, return_yaku)
+                                prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, result_mode)
       if (suit_offset == HONOR_OFFSET) || (current_suit | next_suit | after_next_suit).zero?
         return 0 unless (prior_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MELD_GOAL
 
         packed_melds = prior_decomposition & DECOMPOSITION_MELDS_MASK
-        candidate_score = best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, false)
+        candidate_score = best_wait_for_decomposition(
+          packed_melds, head, all_tiles_mask, scoring_context, RESULT_MODE_SCORE
+        )
         return 0 if score_rank(candidate_score) <= floor_rank
-        return candidate_score unless return_yaku
+        return candidate_score if result_mode == RESULT_MODE_SCORE
 
-        return best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, true)
+        return best_wait_for_decomposition(
+          packed_melds, head, all_tiles_mask, scoring_context, RESULT_MODE_YAKU
+        )
       end
 
       next_suit_offset = suit_offset + SUIT_RANK_COUNT
       if current_suit.zero?
         return best_suit_decomposition(
           next_suit, after_next_suit, 0, next_suit_offset,
-          prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, return_yaku
+          prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, result_mode
         )
       end
 
@@ -586,7 +594,7 @@ module PaiCalc
 
         candidate_score = best_suit_decomposition(
           next_suit, after_next_suit, 0, next_suit_offset,
-          decomposition, head, all_tiles_mask, scoring_context, best_rank, false
+          decomposition, head, all_tiles_mask, scoring_context, best_rank, RESULT_MODE_SCORE
         )
         next if candidate_score.zero?
 
@@ -596,11 +604,11 @@ module PaiCalc
       end
 
       return 0 if best_score.zero?
-      return best_score unless return_yaku
+      return best_score if result_mode == RESULT_MODE_SCORE
 
       best_suit_decomposition(
         next_suit, after_next_suit, 0, next_suit_offset,
-        best_decomposition, head, all_tiles_mask, scoring_context, 0, true
+        best_decomposition, head, all_tiles_mask, scoring_context, 0, RESULT_MODE_YAKU
       )
     end
     private_class_method :best_suit_decomposition
@@ -700,7 +708,7 @@ module PaiCalc
 
     # Evaluates all valid wait interpretations of `win_tile` for a 4-meld + head decomposition
     # and returns either the highest-scoring packed score or its Yaku bitmask (高点法).
-    def best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, return_yaku)
+    def best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
       declared_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
       tsumo = scoring_context.anybits?(CONTEXT_TSUMO)
@@ -750,7 +758,7 @@ module PaiCalc
       end
 
       return 0 if best_score.zero?
-      return best_score unless return_yaku
+      return best_score if result_mode == RESULT_MODE_SCORE
 
       evaluate_regular_yaku(packed_melds, head, best_wait_type, best_ron_opened_index, all_tiles_mask, scoring_context)
     end
