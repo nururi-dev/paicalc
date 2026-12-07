@@ -85,12 +85,46 @@ module PaiCalc
     BASE_YAKUMAN   = 8000
     YAKUMAN_HAN_UNIT = 13
 
+    KAZOE_YAKUMAN_HAN = 13
+    SANBAIMAN_HAN = 11
+    BAIMAN_HAN = 8
+    HANEMAN_HAN = 6
+    MANGAN_HAN = 5
+    MANGAN_4HAN = 4
+    MANGAN_4HAN_FU = 40
+    MANGAN_3HAN = 3
+    MANGAN_3HAN_FU = 70
+    BASE_POINTS_HAN_SHIFT_OFFSET = 2
+
+    DEALER_RON_MULTIPLIER = 6
+    NON_DEALER_RON_MULTIPLIER = 4
+    DEALER_TSUMO_MULTIPLIER = 2
+    DEALER_TSUMO_PAYER_COUNT = 3
+    NON_DEALER_TSUMO_OTHER_COUNT = 2
+
     CHIITOITSU_FU = 25
     PINFU_TSUMO_FU = 20
     PINFU_RON_FU = 30
     OPEN_PINFU_FU = 30
     BASE_FU = 20
     MENZEN_RON_FU = 10
+    TSUMO_FU = 2
+    SINGLE_WAIT_FU = 2
+    YAKUHAI_HEAD_FU = 2
+    TRIPLET_OPEN_SIMPLE_FU = 2
+    TRIPLET_CLOSED_SIMPLE_FU = 4
+    QUAD_OPEN_SIMPLE_FU = 8
+    QUAD_CLOSED_SIMPLE_FU = 16
+    NON_SIMPLE_FU_MULTIPLIER = 2
+    FU_ROUND_UNIT = 10
+
+    SCORE_RANK_TOTAL_SHIFT = 16
+    SCORE_RANK_HAN_SHIFT = 8
+
+    FULL_HAND_TILE_COUNT = 14
+    CHUUREN_TERMINAL_MIN_COUNT = 3
+    CHUUREN_PURE_TERMINAL_COUNT = 4
+    CHUUREN_PURE_SIMPLE_COUNT = 2
 
     # --- Wait Types ---
     WAIT_RYANMEN = 0
@@ -247,7 +281,18 @@ module PaiCalc
                      :RESULT_HAN_MASK, :RESULT_FU_MASK, :RESULT_PAY_MASK, :RESULT_YAKUMAN_MASK,
                      :POINT_UNIT, :HONBA_TSUMO_BONUS, :HONBA_RON_BONUS,
                      :BASE_MANGAN, :BASE_HANEMAN, :BASE_BAIMAN, :BASE_SANBAIMAN, :BASE_YAKUMAN, :YAKUMAN_HAN_UNIT,
+                     :KAZOE_YAKUMAN_HAN, :SANBAIMAN_HAN, :BAIMAN_HAN, :HANEMAN_HAN, :MANGAN_HAN,
+                     :MANGAN_4HAN, :MANGAN_4HAN_FU, :MANGAN_3HAN, :MANGAN_3HAN_FU, :BASE_POINTS_HAN_SHIFT_OFFSET,
+                     :DEALER_RON_MULTIPLIER, :NON_DEALER_RON_MULTIPLIER,
+                     :DEALER_TSUMO_MULTIPLIER, :DEALER_TSUMO_PAYER_COUNT, :NON_DEALER_TSUMO_OTHER_COUNT,
                      :CHIITOITSU_FU, :PINFU_TSUMO_FU, :PINFU_RON_FU, :OPEN_PINFU_FU, :BASE_FU, :MENZEN_RON_FU,
+                     :TSUMO_FU, :SINGLE_WAIT_FU, :YAKUHAI_HEAD_FU,
+                     :TRIPLET_OPEN_SIMPLE_FU, :TRIPLET_CLOSED_SIMPLE_FU,
+                     :QUAD_OPEN_SIMPLE_FU, :QUAD_CLOSED_SIMPLE_FU,
+                     :NON_SIMPLE_FU_MULTIPLIER, :FU_ROUND_UNIT,
+                     :SCORE_RANK_TOTAL_SHIFT, :SCORE_RANK_HAN_SHIFT,
+                     :FULL_HAND_TILE_COUNT, :CHUUREN_TERMINAL_MIN_COUNT,
+                     :CHUUREN_PURE_TERMINAL_COUNT, :CHUUREN_PURE_SIMPLE_COUNT,
                      :PACKED_SEQUENCE_CLOSED, :PACKED_TRIPLET_CLOSED, :PACKED_SEQUENCE_OPEN, :PACKED_TRIPLET_OPEN,
                      :PACKED_QUAD_OPEN, :PACKED_QUAD_CLOSED,
                      :PACKED_MELD_BITS, :PACKED_MELD_MASK, :PACKED_MELD_BASE_MASK,
@@ -396,7 +441,7 @@ module PaiCalc
 
     def build_scoring_context(m, p, s, z, melds, win_tile, context, declared_meld_count)
       raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) + count_akadora(m, p, s, melds)
-      dora_total = (raw_dora_total > CONTEXT_DORA_MASK) ? CONTEXT_DORA_MASK : raw_dora_total
+      dora_total = clamp_upper(raw_dora_total, CONTEXT_DORA_MASK)
       chuuren_grade =
         if declared_meld_count.zero?
           detect_chuuren(m, p, s, z, win_tile)
@@ -1006,16 +1051,16 @@ module PaiCalc
 
       fu = BASE_FU
       fu += MENZEN_RON_FU if menzen && !tsumo
-      fu += 2 if tsumo
+      fu += TSUMO_FU if tsumo
       single_wait_fu = (wait_type == WAIT_KANCHAN) || (wait_type == WAIT_PENCHAN) || (wait_type == WAIT_TANKI)
-      fu += 2 if single_wait_fu
+      fu += SINGLE_WAIT_FU if single_wait_fu
 
       # Head fu (dragon = +2, round wind = +2, seat wind = +2; double wind = +4 in Tenhou/Jantama)
       if head >= DRAGON_START
-        fu += 2
+        fu += YAKUHAI_HEAD_FU
       elsif head >= EAST_TILE
-        fu += 2 if head == (EAST_TILE + round_wind)
-        fu += 2 if head == (EAST_TILE + seat_wind)
+        fu += YAKUHAI_HEAD_FU if head == (EAST_TILE + round_wind)
+        fu += YAKUHAI_HEAD_FU if head == (EAST_TILE + seat_wind)
       end
 
       # Melds fu
@@ -1030,12 +1075,15 @@ module PaiCalc
         triplet_or_quad = (meld_type != PACKED_SEQUENCE_CLOSED) && (meld_type != PACKED_SEQUENCE_OPEN)
         if triplet_or_quad
           non_simple = Hand::NON_SIMPLE_MASK.anybits?(1 << base)
-          case meld_type
-          when PACKED_TRIPLET_OPEN   then fu += (non_simple ? 4 : 2)
-          when PACKED_TRIPLET_CLOSED then fu += (non_simple ? 8 : 4)
-          when PACKED_QUAD_OPEN      then fu += (non_simple ? 16 : 8)
-          when PACKED_QUAD_CLOSED    then fu += (non_simple ? 32 : 16)
-          end
+          simple_fu =
+            case meld_type
+            when PACKED_TRIPLET_OPEN   then TRIPLET_OPEN_SIMPLE_FU
+            when PACKED_TRIPLET_CLOSED then TRIPLET_CLOSED_SIMPLE_FU
+            when PACKED_QUAD_OPEN      then QUAD_OPEN_SIMPLE_FU
+            when PACKED_QUAD_CLOSED    then QUAD_CLOSED_SIMPLE_FU
+            else 0
+            end
+          fu += non_simple ? (simple_fu * NON_SIMPLE_FU_MULTIPLIER) : simple_fu
         end
         index += 1
       end
@@ -1044,7 +1092,7 @@ module PaiCalc
       open_pinfu_shape = !menzen && (fu == BASE_FU)
       return OPEN_PINFU_FU if open_pinfu_shape
 
-      ((fu + 9) / 10) * 10
+      ((fu + FU_ROUND_UNIT - 1) / FU_ROUND_UNIT) * FU_ROUND_UNIT
     end
     private_class_method :calculate_regular_fu
 
@@ -1060,21 +1108,21 @@ module PaiCalc
         else
           total_han
         end
-      stored_han = (raw_han > RESULT_HAN_MASK) ? RESULT_HAN_MASK : raw_han
+      stored_han = clamp_upper(raw_han, RESULT_HAN_MASK)
       stored_fu = (yakuman_multiplier > 0) ? 0 : total_fu
 
       if tsumo
         if dealer
-          non_dealer_payment = ceil100(base * 2) + (honba * HONBA_TSUMO_BONUS)
+          non_dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + (honba * HONBA_TSUMO_BONUS)
           dealer_payment = 0
-          total_payment = non_dealer_payment * 3
+          total_payment = non_dealer_payment * DEALER_TSUMO_PAYER_COUNT
         else
-          dealer_payment = ceil100(base * 2) + (honba * HONBA_TSUMO_BONUS)
+          dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + (honba * HONBA_TSUMO_BONUS)
           non_dealer_payment = ceil100(base) + (honba * HONBA_TSUMO_BONUS)
-          total_payment = dealer_payment + (non_dealer_payment * 2)
+          total_payment = dealer_payment + (non_dealer_payment * NON_DEALER_TSUMO_OTHER_COUNT)
         end
       else
-        multiplier = dealer ? 6 : 4
+        multiplier = dealer ? DEALER_RON_MULTIPLIER : NON_DEALER_RON_MULTIPLIER
         ron_payment = ceil100(base * multiplier) + (honba * HONBA_RON_BONUS)
         dealer_payment = ron_payment
         non_dealer_payment = 0
@@ -1092,16 +1140,19 @@ module PaiCalc
 
     def base_points_for(total_han, total_fu, yakuman_multiplier)
       return BASE_YAKUMAN * yakuman_multiplier if yakuman_multiplier > 0
-      return BASE_YAKUMAN if total_han >= 13
-      return BASE_SANBAIMAN if total_han >= 11
-      return BASE_BAIMAN if total_han >= 8
-      return BASE_HANEMAN if total_han >= 6
+      return BASE_YAKUMAN if total_han >= KAZOE_YAKUMAN_HAN
+      return BASE_SANBAIMAN if total_han >= SANBAIMAN_HAN
+      return BASE_BAIMAN if total_han >= BAIMAN_HAN
+      return BASE_HANEMAN if total_han >= HANEMAN_HAN
 
-      mangan = (total_han >= 5) || ((total_han == 4) && (total_fu >= 40)) || ((total_han == 3) && (total_fu >= 70))
+      mangan =
+        (total_han >= MANGAN_HAN) ||
+        ((total_han == MANGAN_4HAN) && (total_fu >= MANGAN_4HAN_FU)) ||
+        ((total_han == MANGAN_3HAN) && (total_fu >= MANGAN_3HAN_FU))
       return BASE_MANGAN if mangan
 
-      raw_base = total_fu * (1 << (total_han + 2))
-      (raw_base > BASE_MANGAN) ? BASE_MANGAN : raw_base
+      raw_base = total_fu * (1 << (total_han + BASE_POINTS_HAN_SHIFT_OFFSET))
+      clamp_upper(raw_base, BASE_MANGAN)
     end
     private_class_method :base_points_for
 
@@ -1168,13 +1219,13 @@ module PaiCalc
     def detect_chuuren(m, p, s, z, win_tile)
       return CHUUREN_NONE unless Hand.suit_total(z).zero?
 
-      if Hand.suit_total(m) == 14
+      if Hand.suit_total(m) == FULL_HAND_TILE_COUNT
         suit = m
         win_rank = win_tile - MANZU_OFFSET
-      elsif Hand.suit_total(p) == 14
+      elsif Hand.suit_total(p) == FULL_HAND_TILE_COUNT
         suit = p
         win_rank = win_tile - PINZU_OFFSET
-      elsif Hand.suit_total(s) == 14
+      elsif Hand.suit_total(s) == FULL_HAND_TILE_COUNT
         suit = s
         win_rank = win_tile - SOUZU_OFFSET
       else
@@ -1183,8 +1234,8 @@ module PaiCalc
 
       out_of_suit_range = (win_rank < 0) || (win_rank >= SUIT_RANK_COUNT)
       return CHUUREN_NONE if out_of_suit_range
-      return CHUUREN_NONE if Hand.tile_count(suit, TERMINAL_LOW_RANK) < 3
-      return CHUUREN_NONE if Hand.tile_count(suit, TERMINAL_HIGH_RANK) < 3
+      return CHUUREN_NONE if Hand.tile_count(suit, TERMINAL_LOW_RANK) < CHUUREN_TERMINAL_MIN_COUNT
+      return CHUUREN_NONE if Hand.tile_count(suit, TERMINAL_HIGH_RANK) < CHUUREN_TERMINAL_MIN_COUNT
 
       rank = 1
       while rank < TERMINAL_HIGH_RANK
@@ -1196,8 +1247,8 @@ module PaiCalc
       # Pure 9-way wait iff removing win_rank leaves exact [3,1,1,1,1,1,1,1,3]
       win_copies = Hand.tile_count(suit, win_rank)
       terminal_win = (win_rank == TERMINAL_LOW_RANK) || (win_rank == TERMINAL_HIGH_RANK)
-      pure_nine = terminal_win ? (win_copies == 4) : (win_copies == 2)
-      pure_nine ? CHUUREN_PURE_NINE : CHUUREN_NORMAL
+      expected_copies = terminal_win ? CHUUREN_PURE_TERMINAL_COUNT : CHUUREN_PURE_SIMPLE_COUNT
+      (win_copies == expected_copies) ? CHUUREN_PURE_NINE : CHUUREN_NORMAL
     end
     private_class_method :detect_chuuren
 
@@ -1275,21 +1326,25 @@ module PaiCalc
     def score_rank(score)
       return 0 if score.zero?
 
-      (((score >> RESULT_TOTAL_SHIFT) & RESULT_PAY_MASK) << 16) |
-        (((score >> RESULT_HAN_SHIFT) & RESULT_HAN_MASK) << 8) |
+      (((score >> RESULT_TOTAL_SHIFT) & RESULT_PAY_MASK) << SCORE_RANK_TOTAL_SHIFT) |
+        (((score >> RESULT_HAN_SHIFT) & RESULT_HAN_MASK) << SCORE_RANK_HAN_SHIFT) |
         ((score >> RESULT_FU_SHIFT) & RESULT_FU_MASK)
     end
     private_class_method :score_rank
 
+    def clamp_upper(value, max_value)
+      (value > max_value) ? max_value : value
+    end
+    private_class_method :clamp_upper
+
     def clamp_non_negative(value, max_value)
       return 0 if value < 0
-      return max_value if value > max_value
 
-      value
+      clamp_upper(value, max_value)
     end
     private_class_method :clamp_non_negative
 
-    def ceil100(points) = ((points + 99) / POINT_UNIT) * POINT_UNIT
+    def ceil100(points) = ((points + POINT_UNIT - 1) / POINT_UNIT) * POINT_UNIT
     private_class_method :ceil100
 
     def yakuhai_tile?(tile, round_wind, seat_wind)
