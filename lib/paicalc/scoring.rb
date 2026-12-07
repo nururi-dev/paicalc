@@ -1118,13 +1118,12 @@ module PaiCalc
 
       if tsumo
         honba_bonus = honba * HONBA_TSUMO_BONUS
-        high_share = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
         if dealer
           dealer_payment = 0
-          non_dealer_payment = high_share
+          non_dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
           total_payment = non_dealer_payment * DEALER_TSUMO_PAYER_COUNT
         else
-          dealer_payment = high_share
+          dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
           non_dealer_payment = ceil100(base) + honba_bonus
           total_payment = dealer_payment + (non_dealer_payment * NON_DEALER_TSUMO_OTHER_COUNT)
         end
