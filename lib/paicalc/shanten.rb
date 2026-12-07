@@ -16,7 +16,11 @@ module PaiCalc
     EMPTY_HEAD_MISSING = 2
     CHIITOITSU_TARGET_PAIRS = 7
     CHIITOITSU_BASE_SHANTEN = 6
+    CHIITOITSU_KINDS_MASK = 0x3F
+    CHIITOITSU_PAIRS_SHIFT = 6
     KOKUSHI_BASE_SHANTEN = 13
+    KOKUSHI_KINDS_MASK = 0xF
+    KOKUSHI_PAIRS_SHIFT = 4
 
     INDEX_MASK = Hand::INDEX_MASK
     COUNT_MASK = Hand::COUNT_MASK
@@ -103,11 +107,19 @@ module PaiCalc
       skip_special_hands = (open_melds > 0) || (best == AGARI)
       return best if skip_special_hands
 
-      chiitoitsu_shanten = chiitoitsu_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+      chiitoitsu_packed = chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+      chiitoitsu_shanten = chiitoitsu_shanten_from_counts(
+        chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT,
+        chiitoitsu_packed & CHIITOITSU_KINDS_MASK
+      )
       best = chiitoitsu_shanten if chiitoitsu_shanten < best
       return AGARI if best == AGARI
 
-      kokushi_shanten = kokushi_from_hand(m, p, s, honor_entry)
+      kokushi_packed = kokushi_counts(m, p, s, honor_entry)
+      kokushi_shanten = kokushi_shanten_from_counts(
+        kokushi_packed & KOKUSHI_KINDS_MASK,
+        kokushi_packed >> KOKUSHI_PAIRS_SHIFT
+      )
       best = kokushi_shanten if kokushi_shanten < best
 
       best
@@ -132,17 +144,19 @@ module PaiCalc
       suit_lut = LUT.suit_lut
       honor_lut = LUT.honor_lut
 
-      chiitoitsu_from_lut(
+      packed = chiitoitsu_counts(
         suit_lut[m & INDEX_MASK],
         suit_lut[p & INDEX_MASK],
         suit_lut[s & INDEX_MASK],
         honor_lut[z & INDEX_MASK]
       )
+      chiitoitsu_shanten_from_counts(packed >> CHIITOITSU_PAIRS_SHIFT, packed & CHIITOITSU_KINDS_MASK)
     end
 
     # Computes exact Kokushi Musou (13 orphans) shanten.
     def kokushi(m, p, s, z)
-      kokushi_from_hand(m, p, s, LUT.honor_lut[z & INDEX_MASK])
+      packed = kokushi_counts(m, p, s, LUT.honor_lut[z & INDEX_MASK])
+      kokushi_shanten_from_counts(packed & KOKUSHI_KINDS_MASK, packed >> KOKUSHI_PAIRS_SHIFT)
     end
 
     def agari?(m, p, s, z, open_melds = 0) = calculate(m, p, s, z, open_melds) == AGARI
@@ -160,6 +174,73 @@ module PaiCalc
     # Extracts the regular shanten directly from a single non-empty LUT entry.
     def single_suit_shanten(entry, required_melds)
       ((entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+    end
+
+    # Packs chiitoitsu (kinds in bits 0..5, pairs in bits 6..11) into one Fixnum (0-alloc).
+    def chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+      pairs = ((manzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
+              ((pinzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
+              ((souzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
+              ((honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK)
+      kinds = ((manzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
+              ((pinzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
+              ((souzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
+              ((honor_entry >> KINDS_SHIFT) & SUMMARY_MASK)
+      kinds | (pairs << CHIITOITSU_PAIRS_SHIFT)
+    end
+
+    def chiitoitsu_shanten_from_counts(pairs, kinds)
+      missing_distinct_kinds =
+        if kinds < CHIITOITSU_TARGET_PAIRS
+          CHIITOITSU_TARGET_PAIRS - kinds
+        else
+          0
+        end
+      CHIITOITSU_BASE_SHANTEN - pairs + missing_distinct_kinds
+    end
+
+    # Packs kokushi (non_simple_kinds in bits 0..3, orphan_pairs in bits 4..7) into one Fixnum (0-alloc).
+    def kokushi_counts(m, p, s, honor_entry)
+      kinds = (honor_entry >> KINDS_SHIFT) & SUMMARY_MASK
+      pairs = (honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK
+
+      count = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+      count = (m >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+      count = (p >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+      count = (p >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+      count = (s >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+      count = (s >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      if count > 0
+        kinds += 1
+        pairs += 1 if count >= 2
+      end
+
+      kinds | (pairs << KOKUSHI_PAIRS_SHIFT)
+    end
+
+    def kokushi_shanten_from_counts(kinds, pairs)
+      pair_bonus = (pairs > 0) ? 1 : 0
+      KOKUSHI_BASE_SHANTEN - kinds - pair_bonus
     end
 
     # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
@@ -310,71 +391,6 @@ module PaiCalc
     end
 
     # --- Private Zero-Allocation DP Combinators ---
-
-    def chiitoitsu_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-      pairs = ((manzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-              ((pinzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-              ((souzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-              ((honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK)
-      kinds = ((manzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-              ((pinzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-              ((souzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-              ((honor_entry >> KINDS_SHIFT) & SUMMARY_MASK)
-
-      missing_distinct_kinds =
-        if kinds < CHIITOITSU_TARGET_PAIRS
-          CHIITOITSU_TARGET_PAIRS - kinds
-        else
-          0
-        end
-      CHIITOITSU_BASE_SHANTEN - pairs + missing_distinct_kinds
-    end
-    private_class_method :chiitoitsu_from_lut
-
-    def kokushi_from_hand(m, p, s, honor_entry)
-      non_simple_kinds = (honor_entry >> KINDS_SHIFT) & SUMMARY_MASK
-      honor_pairs = (honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK
-      pair_bonus = (honor_pairs > 0) ? 1 : 0
-
-      count = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      count = (m >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      count = (p >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      count = (p >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      count = (s >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      count = (s >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        non_simple_kinds += 1
-        pair_bonus = 1 if count >= 2
-      end
-
-      KOKUSHI_BASE_SHANTEN - non_simple_kinds - pair_bonus
-    end
-    private_class_method :kokushi_from_hand
 
     def regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds)
       if pinzu_entry.zero?

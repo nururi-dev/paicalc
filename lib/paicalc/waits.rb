@@ -25,8 +25,10 @@ module PaiCalc
     HEAD_TILES = 2
     EMPTY_HEAD_MISSING = 2
     CHIITOITSU_TARGET_PAIRS = 7
-    CHIITOITSU_BASE_SHANTEN = 6
-    KOKUSHI_BASE_SHANTEN = 13
+    CHIITOITSU_KINDS_MASK = Shanten::CHIITOITSU_KINDS_MASK
+    CHIITOITSU_PAIRS_SHIFT = Shanten::CHIITOITSU_PAIRS_SHIFT
+    KOKUSHI_KINDS_MASK = Shanten::KOKUSHI_KINDS_MASK
+    KOKUSHI_PAIRS_SHIFT = Shanten::KOKUSHI_PAIRS_SHIFT
     INACTIVE_SHANTEN = 99
 
     INDEX_MASK = Hand::INDEX_MASK
@@ -52,9 +54,6 @@ module PaiCalc
     FIVE_LANES_BITS = LUT::HEAD_LANE_OFFSET * LANE_BITS
     TEN_LANES_MASK = (1 << (LUT::LANE_COUNT * LANE_BITS)) - 1
     WITH_HEAD_MELDS_0_SHIFT = LUT::WITH_HEAD_MELDS_0_SHIFT
-    PAIRS_SHIFT = LUT::PAIRS_SHIFT
-    KINDS_SHIFT = LUT::KINDS_SHIFT
-    SUMMARY_MASK = LUT::SUMMARY_MASK
 
     BOTH_HALVES_MULTIPLIER = (1 << FIVE_LANES_BITS) + 1
     ACTIVE_MASK_BY_MELDS = [
@@ -80,13 +79,14 @@ module PaiCalc
     POPCOUNT_RESULT_MASK = 0x7F      # max 34 <= 127
 
     private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :EMPTY_HEAD_MISSING,
-                     :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_BASE_SHANTEN, :KOKUSHI_BASE_SHANTEN, :INACTIVE_SHANTEN,
+                     :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_KINDS_MASK, :CHIITOITSU_PAIRS_SHIFT,
+                     :KOKUSHI_KINDS_MASK, :KOKUSHI_PAIRS_SHIFT, :INACTIVE_SHANTEN,
                      :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :MAX_COPIES,
                      :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :SUIT_RANK_COUNT, :HONOR_RANK_COUNT,
                      :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :HONOR_OFFSET, :TERMINAL_HIGH_RANK,
                      :LANE_BITS, :LANE_VALUE_BITS, :LANE_MASK, :FIVE_LANES_BITS, :TEN_LANES_MASK,
-                     :WITH_HEAD_MELDS_0_SHIFT, :PAIRS_SHIFT, :KINDS_SHIFT, :SUMMARY_MASK,
+                     :WITH_HEAD_MELDS_0_SHIFT,
                      :BOTH_HALVES_MULTIPLIER, :ACTIVE_MASK_BY_MELDS, :ACTIVE_ONES_BY_MELDS, :ACTIVE_GUARD_BY_MELDS,
                      :POPCOUNT_MASK_1, :POPCOUNT_MASK_2, :POPCOUNT_MASK_4, :POPCOUNT_RESULT_MASK
 
@@ -284,16 +284,17 @@ module PaiCalc
       kokushi_pairs = 0
 
       if meld_count.zero?
-        base_pairs = summary_pairs(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-        base_kinds = summary_kinds(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-        base_chiitoitsu = chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
+        chiitoitsu_packed = Shanten.chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+        base_kinds = chiitoitsu_packed & CHIITOITSU_KINDS_MASK
+        base_pairs = chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT
+        base_chiitoitsu = Shanten.chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
         current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
         return 0 if current_shanten == AGARI
 
-        kokushi_packed = kokushi_counts(m, p, s, honor_entry)
-        kokushi_kinds = kokushi_packed & SUMMARY_MASK
-        kokushi_pairs = kokushi_packed >> LANE_VALUE_BITS
-        base_kokushi = kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
+        kokushi_packed = Shanten.kokushi_counts(m, p, s, honor_entry)
+        kokushi_kinds = kokushi_packed & KOKUSHI_KINDS_MASK
+        kokushi_pairs = kokushi_packed >> KOKUSHI_PAIRS_SHIFT
+        base_kokushi = Shanten.kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
         current_shanten = base_kokushi if base_kokushi < current_shanten
         return 0 if current_shanten == AGARI
       end
@@ -595,15 +596,16 @@ module PaiCalc
       kokushi_pairs = 0
 
       if meld_count.zero?
-        base_pairs = summary_pairs(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-        base_kinds = summary_kinds(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-        base_chiitoitsu = chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
+        chiitoitsu_packed = Shanten.chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+        base_kinds = chiitoitsu_packed & CHIITOITSU_KINDS_MASK
+        base_pairs = chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT
+        base_chiitoitsu = Shanten.chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
         current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
 
-        kokushi_packed = kokushi_counts(m, p, s, honor_entry)
-        kokushi_kinds = kokushi_packed & SUMMARY_MASK
-        kokushi_pairs = kokushi_packed >> LANE_VALUE_BITS
-        base_kokushi = kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
+        kokushi_packed = Shanten.kokushi_counts(m, p, s, honor_entry)
+        kokushi_kinds = kokushi_packed & KOKUSHI_KINDS_MASK
+        kokushi_pairs = kokushi_packed >> KOKUSHI_PAIRS_SHIFT
+        base_kokushi = Shanten.kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
         current_shanten = base_kokushi if base_kokushi < current_shanten
       end
 
@@ -862,74 +864,6 @@ module PaiCalc
     private_class_method :kokushi_discard_ok?
 
     # --- Summary & Scalar Helpers ---
-
-    def summary_pairs(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-      ((manzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-        ((pinzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-        ((souzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-        ((honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK)
-    end
-    private_class_method :summary_pairs
-
-    def summary_kinds(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-      ((manzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-        ((pinzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-        ((souzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-        ((honor_entry >> KINDS_SHIFT) & SUMMARY_MASK)
-    end
-    private_class_method :summary_kinds
-
-    def chiitoitsu_shanten_from_counts(pairs, kinds)
-      missing_kinds = (kinds < CHIITOITSU_TARGET_PAIRS) ? (CHIITOITSU_TARGET_PAIRS - kinds) : 0
-      CHIITOITSU_BASE_SHANTEN - pairs + missing_kinds
-    end
-    private_class_method :chiitoitsu_shanten_from_counts
-
-    # Packs kokushi (non_simple_kinds in bits 0..3, orphan_pairs in bits 4..7) into one Fixnum (0-alloc).
-    def kokushi_counts(m, p, s, honor_entry)
-      kinds = (honor_entry >> KINDS_SHIFT) & SUMMARY_MASK
-      pairs = (honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK
-
-      count = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-      count = (m >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-      count = (p >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-      count = (p >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-      count = (s >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-      count = (s >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
-      if count > 0
-        kinds += 1
-        pairs += 1 if count >= 2
-      end
-
-      kinds | (pairs << LANE_VALUE_BITS)
-    end
-    private_class_method :kokushi_counts
-
-    def kokushi_shanten_from_counts(kinds, pairs)
-      pair_bonus = (pairs > 0) ? 1 : 0
-      KOKUSHI_BASE_SHANTEN - kinds - pair_bonus
-    end
-    private_class_method :kokushi_shanten_from_counts
 
     def head_missing_for_entry(entry)
       entry.zero? ? EMPTY_HEAD_MISSING : ((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
