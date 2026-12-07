@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module PaiCalc
-  # Zero-allocation, iterative (no recursion) Riichi Mahjong Yaku, Fu, and Point Calculator.
+  # Zero-allocation Riichi Mahjong Yaku, Fu, and Point Calculator (bounded 3-suit decomposition search).
   # Implements Tenhou/Jantama standard rules with exact 高点法 (highest-scoring interpretation).
   module Scoring
     # --- Imported Tile Space & Suit Layout Constants ---
@@ -377,7 +377,7 @@ module PaiCalc
           end
       end
 
-      # 3. Regular Hand (4 melds + 1 head) — iterative, zero-recursion, zero-alloc
+      # 3. Regular Hand (4 melds + 1 head) — bounded 3-suit search, zero-alloc
       if Shanten.regular(m, p, s, z, declared_meld_count) == AGARI
         base_melds = pack_fixed_melds(melds, declared_meld_count)
         regular_result = evaluate_regular_hand(
@@ -540,69 +540,70 @@ module PaiCalc
       honor_decomposition = decompose_honors(remaining_z, base_melds, declared_meld_count)
       return 0 if honor_decomposition == DECOMPOSITION_INVALID
 
-      honor_offset = honor_decomposition >> DECOMPOSITION_COUNT_SHIFT
-      honor_packed = honor_decomposition & DECOMPOSITION_MELDS_MASK
+      best_suit_decomposition(
+        remaining_m, remaining_p, remaining_s, MANZU_OFFSET,
+        honor_decomposition, head, all_tiles_mask, scoring_context, 0, return_yaku
+      )
+    end
+    private_class_method :best_decomposition_for_head
 
-      best_rank = 0
-      best_score = 0
-      best_melds = 0
+    # Fixed 3-stage suit decomposition search (Manzu -> Pinzu -> Souzu -> HONOR_OFFSET base case)
+    # via argument shifting, keeping nesting shallow with zero heap allocations.
+    def best_suit_decomposition(current_suit, next_suit, after_next_suit, suit_offset,
+                                prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, return_yaku)
+      if (suit_offset == HONOR_OFFSET) || (current_suit | next_suit | after_next_suit).zero?
+        return 0 unless (prior_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MELD_GOAL
 
-      manzu_triples = triples_mask_for_suit(remaining_m)
-      manzu_triplet_mask = manzu_triples
-      while manzu_triplet_mask >= 0
-        manzu_decomposition = decompose_number_suit(
-          remaining_m, manzu_triplet_mask, MANZU_OFFSET, honor_packed, honor_offset
+        packed_melds = prior_decomposition & DECOMPOSITION_MELDS_MASK
+        candidate_score = best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, false)
+        return 0 if score_rank(candidate_score) <= floor_rank
+        return candidate_score unless return_yaku
+
+        return best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, true)
+      end
+
+      next_suit_offset = suit_offset + SUIT_RANK_COUNT
+      if current_suit.zero?
+        return best_suit_decomposition(
+          next_suit, after_next_suit, 0, next_suit_offset,
+          prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, return_yaku
         )
-        manzu_triplet_mask = next_triplet_subset(manzu_triplet_mask, manzu_triples)
-        next if manzu_decomposition == DECOMPOSITION_INVALID
+      end
 
-        manzu_offset = manzu_decomposition >> DECOMPOSITION_COUNT_SHIFT
-        manzu_packed = manzu_decomposition & DECOMPOSITION_MELDS_MASK
+      prior_offset = prior_decomposition >> DECOMPOSITION_COUNT_SHIFT
+      prior_packed = prior_decomposition & DECOMPOSITION_MELDS_MASK
 
-        pinzu_triples = triples_mask_for_suit(remaining_p)
-        pinzu_triplet_mask = pinzu_triples
-        while pinzu_triplet_mask >= 0
-          pinzu_decomposition = decompose_number_suit(
-            remaining_p, pinzu_triplet_mask, PINZU_OFFSET, manzu_packed, manzu_offset
-          )
-          pinzu_triplet_mask = next_triplet_subset(pinzu_triplet_mask, pinzu_triples)
-          next if pinzu_decomposition == DECOMPOSITION_INVALID
+      best_rank = floor_rank
+      best_score = 0
+      best_decomposition = DECOMPOSITION_INVALID
 
-          pinzu_offset = pinzu_decomposition >> DECOMPOSITION_COUNT_SHIFT
-          pinzu_packed = pinzu_decomposition & DECOMPOSITION_MELDS_MASK
+      triples = triples_mask_for_suit(current_suit)
+      triplet_mask = triples
+      while triplet_mask >= 0
+        decomposition = decompose_number_suit(current_suit, triplet_mask, suit_offset, prior_packed, prior_offset)
+        triplet_mask = next_triplet_subset(triplet_mask, triples)
+        next if decomposition == DECOMPOSITION_INVALID
 
-          souzu_triples = triples_mask_for_suit(remaining_s)
-          souzu_triplet_mask = souzu_triples
-          while souzu_triplet_mask >= 0
-            souzu_decomposition = decompose_number_suit(
-              remaining_s, souzu_triplet_mask, SOUZU_OFFSET, pinzu_packed, pinzu_offset
-            )
-            souzu_triplet_mask = next_triplet_subset(souzu_triplet_mask, souzu_triples)
-            complete_melds =
-              (souzu_decomposition != DECOMPOSITION_INVALID) &&
-              ((souzu_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MELD_GOAL)
-            next unless complete_melds
+        candidate_score = best_suit_decomposition(
+          next_suit, after_next_suit, 0, next_suit_offset,
+          decomposition, head, all_tiles_mask, scoring_context, best_rank, false
+        )
+        next if candidate_score.zero?
 
-            packed_melds = souzu_decomposition & DECOMPOSITION_MELDS_MASK
-            candidate_score = best_wait_for_decomposition(
-              packed_melds, head, all_tiles_mask, scoring_context, false
-            )
-            candidate_rank = score_rank(candidate_score)
-            next if candidate_rank <= best_rank
-
-            best_rank = candidate_rank
-            best_score = candidate_score
-            best_melds = packed_melds
-          end
-        end
+        best_rank = score_rank(candidate_score)
+        best_score = candidate_score
+        best_decomposition = decomposition
       end
 
       return 0 if best_score.zero?
       return best_score unless return_yaku
 
-      best_wait_for_decomposition(best_melds, head, all_tiles_mask, scoring_context, true)
+      best_suit_decomposition(
+        next_suit, after_next_suit, 0, next_suit_offset,
+        best_decomposition, head, all_tiles_mask, scoring_context, 0, true
+      )
     end
-    private_class_method :best_decomposition_for_head
+    private_class_method :best_suit_decomposition
 
     def next_triplet_subset(mask, all_triples)
       mask.zero? ? SUBSET_EXHAUSTED : ((mask - 1) & all_triples)
