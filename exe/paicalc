@@ -9,8 +9,12 @@ module PaiCalc
   module CLI
     AGARI = Shanten::AGARI
     TENPAI = 0
+    MAX_MELDS = Hand::MAX_MELDS
+    TILES_PER_MELD = Hand::TILES_PER_MELD
     CLOSED_HAND_TENPAI_MOD = 1
     CLOSED_HAND_DISCARD_MOD = 2
+    MILLISECOND_THRESHOLD_SECONDS = 0.001
+    SECOND_THRESHOLD_SECONDS = 1.0
     MILLISECONDS_PER_SECOND = 1_000.0
     MICROSECONDS_PER_SECOND = 1_000_000.0
 
@@ -44,8 +48,8 @@ module PaiCalc
           opts.separator "  paicalc 1112345678999m"
           opts.separator "  paicalc -m 1 123m456p789s1z"
           opts.separator ""
-          opts.on("-m", "--melds COUNT", Integer, "Number of open melds (0..4, default: 0)") do |count|
-            fail ArgumentError, "open melds must be between 0 and 4" unless count.between?(0, 4)
+          opts.on("-m", "--melds COUNT", Integer, "Number of open melds (0..#{MAX_MELDS}, default: 0)") do |count|
+            fail ArgumentError, "open melds must be between 0 and #{MAX_MELDS}" unless count.between?(0, MAX_MELDS)
 
             options[:open_melds] = count
           end
@@ -93,9 +97,9 @@ module PaiCalc
     private_class_method :yjit_status
 
     def format_duration(seconds)
-      if seconds < 0.001
+      if seconds < MILLISECOND_THRESHOLD_SECONDS
         format("%.1f µs", seconds * MICROSECONDS_PER_SECOND)
-      elsif seconds < 1.0
+      elsif seconds < SECOND_THRESHOLD_SECONDS
         format("%.2f ms", seconds * MILLISECONDS_PER_SECOND)
       else
         format("%.3f s", seconds)
@@ -122,9 +126,10 @@ module PaiCalc
     def build_detail_lines(m, p, s, z, open_melds, total_tiles, shanten)
       return [] if shanten == AGARI
 
-      if (total_tiles % 3) == CLOSED_HAND_DISCARD_MOD
+      tile_mod = total_tiles % TILES_PER_MELD
+      if tile_mod == CLOSED_HAND_DISCARD_MOD
         discard_candidate_lines(m, p, s, z, open_melds, shanten)
-      elsif (total_tiles % 3) == CLOSED_HAND_TENPAI_MOD
+      elsif tile_mod == CLOSED_HAND_TENPAI_MOD
         [waits_or_ukeire_line(m, p, s, z, open_melds, shanten)]
       else
         []

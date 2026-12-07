@@ -24,6 +24,12 @@ module PaiCalc
     HONOR_RANK_COUNT = 7
     TILE_KIND_COUNT = 34
     MAX_TILE_COPIES = 4
+    MAX_MELDS = 4
+    TILES_PER_MELD = 3
+    HEAD_TILES = 2
+    SEQUENCE_SPAN = 2
+    TRIPLET_TILES = 3
+    QUAD_TILES = 4
 
     MANZU_OFFSET = 0
     PINZU_OFFSET = 9
@@ -103,9 +109,11 @@ module PaiCalc
     MELD_RED_MASK = 0x3
     MELD_SEAT_SHIFT = 11
     MELD_SEAT_MASK = 0x3
-    MELD_COUNT_SHIFT = 52
-    MELD_COUNT_MASK = 0x7
-    MELD_OPEN_BIT = 1 << 55
+    MELD_COUNT_SHIFT = MAX_MELDS * MELD_SLOT_BITS
+    MELD_COUNT_BITS = 3
+    MELD_COUNT_MASK = (1 << MELD_COUNT_BITS) - 1
+    MELD_OPEN_SHIFT = MELD_COUNT_SHIFT + MELD_COUNT_BITS
+    MELD_OPEN_BIT = 1 << MELD_OPEN_SHIFT
 
     # --- 34-bit Tile Category Masks ---
     TERMINAL_MASK =
@@ -227,11 +235,11 @@ module PaiCalc
         base = meld_base_tile(slot)
         type = meld_type(slot)
         if type == MELD_CHII
-          copies += 1 if (tile_id >= base) && (tile_id <= (base + 2))
+          copies += 1 if (tile_id >= base) && (tile_id <= (base + SEQUENCE_SPAN))
         elsif type == MELD_PON
-          copies += 3 if tile_id == base
+          copies += TRIPLET_TILES if tile_id == base
         elsif type >= MELD_DAIMINKAN
-          copies += 4 if tile_id == base
+          copies += QUAD_TILES if tile_id == base
         end
         index += 1
       end

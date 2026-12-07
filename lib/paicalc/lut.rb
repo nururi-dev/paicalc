@@ -53,7 +53,10 @@ module PaiCalc
     ALL_LANES_INFINITY = ALL_LANES_ONE * LANE_MASK
 
     BASE_RADIX = 5
-    MAX_MELDS = 4
+    MAX_MELDS = Hand::MAX_MELDS
+    TRIPLET_TILES = Hand::TRIPLET_TILES
+    HEAD_TILES = Hand::HEAD_TILES
+    MAX_COPIES_BEFORE_HEAD = Hand::MAX_TILE_COPIES - HEAD_TILES
     SEQUENCE_START_COUNT = Hand::SEQUENCE_MAX_START_RANK + 1 # 123..789 (7 sequences)
     SUIT_MELD_CHOICES = Hand::SUIT_RANK_COUNT + SEQUENCE_START_COUNT # 9 triplets + 7 sequences
 
@@ -73,7 +76,8 @@ module PaiCalc
     EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + HONOR_SIZE) * UINT64_BYTES)
     HONOR_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
 
-    private_constant :BASE_RADIX, :MAX_MELDS, :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
+    private_constant :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
+                     :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
                      :EXPECTED_CACHE_BYTES, :HONOR_CACHE_OFFSET
@@ -200,8 +204,8 @@ module PaiCalc
 
         rank = 0
         while rank < Hand::SUIT_RANK_COUNT
-          meld_index_deltas[rank] = 3 * BASE5_WEIGHTS[rank]
-          meld_count_deltas[rank] = 3 << (rank * COUNT_BITS)
+          meld_index_deltas[rank] = TRIPLET_TILES * BASE5_WEIGHTS[rank]
+          meld_count_deltas[rank] = TRIPLET_TILES << (rank * COUNT_BITS)
           rank += 1
         end
 
@@ -227,8 +231,8 @@ module PaiCalc
         rank = 0
         while rank < Hand::SUIT_RANK_COUNT
           copies = (counts >> (rank * COUNT_BITS)) & COUNT_MASK
-          if copies <= 2
-            head_index = index + (2 * BASE5_WEIGHTS[rank])
+          if copies <= MAX_COPIES_BEFORE_HEAD
+            head_index = index + (HEAD_TILES * BASE5_WEIGHTS[rank])
             table[head_index] &= with_head_clear_mask
           end
           rank += 1
@@ -276,7 +280,7 @@ module PaiCalc
         rank = 0
         while rank < Hand::HONOR_RANK_COUNT
           rank_unused = used_mask.nobits?(1 << rank)
-          table[index + (2 * BASE5_WEIGHTS[rank])] &= with_head_clear_mask if rank_unused
+          table[index + (HEAD_TILES * BASE5_WEIGHTS[rank])] &= with_head_clear_mask if rank_unused
           rank += 1
         end
 
@@ -288,7 +292,7 @@ module PaiCalc
             table,
             melds_used + 1,
             rank + 1,
-            index + (3 * BASE5_WEIGHTS[rank]),
+            index + (TRIPLET_TILES * BASE5_WEIGHTS[rank]),
             used_mask | (1 << rank)
           )
           rank += 1
