@@ -251,12 +251,11 @@ module PaiCalc
         when "0".."9"
           digits << (char.ord - ASCII_ZERO)
         when "m", "p", "s", "z"
-          suit = build_suit_from_digits(digits, char)
           case char
-          when "m" then m += suit
-          when "p" then p += suit
-          when "s" then s += suit
-          when "z" then z += suit
+          when "m" then m = append_digits_to_suit(m, digits, char)
+          when "p" then p = append_digits_to_suit(p, digits, char)
+          when "s" then s = append_digits_to_suit(s, digits, char)
+          when "z" then z = append_digits_to_suit(z, digits, char)
           end
           digits.clear
         when " ", "_", "\t", "\n"
@@ -305,8 +304,7 @@ module PaiCalc
 
     # --- Private Formatting & Parsing Helpers ---
 
-    def build_suit_from_digits(digits, suit_char)
-      suit = 0
+    def append_digits_to_suit(suit, digits, suit_char)
       digits.each do |digit|
         if digit.zero?
           fail ArgumentError, "Red five is invalid in honors" if suit_char == "z"
@@ -331,7 +329,7 @@ module PaiCalc
       end
       suit
     end
-    private_class_method :build_suit_from_digits
+    private_class_method :append_digits_to_suit
 
     def append_suit_mask(output, suit_mask, suffix, rank_limit)
       return if suit_mask.zero?

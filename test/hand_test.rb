@@ -135,4 +135,15 @@ class HandTest < Minitest::Test
     assert_raises(ArgumentError) { Hand.parse("0z") }
     assert_raises(ArgumentError) { Hand.parse("8z") }
   end
+
+  def test_parse_validates_split_suit_inputs
+    m, p, s, z = Hand.parse("12m34m0m5m")
+    assert_equal "123405m", Hand.format(m, p, s, z)
+
+    assert_raises(ArgumentError) { Hand.parse("1111m1m") }
+    assert_raises(ArgumentError) { Hand.parse("000m0m") }
+    assert_raises(ArgumentError) { Hand.parse("5550m0m") }
+    assert_raises(ArgumentError) { Hand.parse("5550m5m") }
+    assert_raises(ArgumentError) { Hand.parse("1111z1z") }
+  end
 end
