@@ -30,6 +30,8 @@ module PaiCalc
     KOKUSHI_KINDS_MASK = Shanten::KOKUSHI_KINDS_MASK
     KOKUSHI_PAIRS_SHIFT = Shanten::KOKUSHI_PAIRS_SHIFT
     INACTIVE_SHANTEN = 99
+    SCAN_MODE_WAITS = :waits
+    SCAN_MODE_UKEIRE = :ukeire
 
     INDEX_MASK = Hand::INDEX_MASK
     TILE_DELTA = Hand::TILE_DELTA
@@ -81,6 +83,7 @@ module PaiCalc
     private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :EMPTY_HEAD_MISSING,
                      :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_KINDS_MASK, :CHIITOITSU_PAIRS_SHIFT,
                      :KOKUSHI_KINDS_MASK, :KOKUSHI_PAIRS_SHIFT, :INACTIVE_SHANTEN,
+                     :SCAN_MODE_WAITS, :SCAN_MODE_UKEIRE,
                      :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :MAX_COPIES,
                      :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :SUIT_RANK_COUNT, :HONOR_RANK_COUNT,
@@ -98,7 +101,7 @@ module PaiCalc
     def waits_mask(m, p, s, z, melds = 0)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
-      scan_add_tiles(m, p, s, z, meld_count, packed_melds, true)
+      scan_add_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS)
     end
 
     # Returns true iff the hand is genuinely tenpai (at least one waiting tile remains
@@ -113,7 +116,7 @@ module PaiCalc
     def ukeire_mask(m, p, s, z, melds = 0)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
-      scan_add_tiles(m, p, s, z, meld_count, packed_melds, false)
+      scan_add_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_UKEIRE)
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand after drawing, returns a 34-bit Fixnum
@@ -252,10 +255,10 @@ module PaiCalc
     end
     private_class_method :tile_exhausted_by_self?
 
-    # Shared engine for waits_mask (tenpai_only = true) and ukeire_mask (tenpai_only = false).
+    # Shared engine for waits_mask (SCAN_MODE_WAITS) and ukeire_mask (SCAN_MODE_UKEIRE).
     # Precomputes LUT entries and 3-suit partial convolutions once, then tests all 34 tiles via
     # branchless reversed-lane SWAR threshold checks plus O(1) incremental chiitoitsu/kokushi.
-    def scan_add_tiles(m, p, s, z, meld_count, packed_melds, tenpai_only)
+    def scan_add_tiles(m, p, s, z, meld_count, packed_melds, scan_mode)
       suit_lut = LUT.suit_lut
       honor_lut = LUT.honor_lut
       required_melds = MAX_MELDS - meld_count
@@ -299,7 +302,7 @@ module PaiCalc
         return 0 if current_shanten == AGARI
       end
 
-      return 0 if tenpai_only && (current_shanten != TENPAI)
+      return 0 if (scan_mode == SCAN_MODE_WAITS) && (current_shanten != TENPAI)
 
       target_shanten = current_shanten - 1
       exhausted_mask = exhausted_tiles_mask(m, p, s, z, packed_melds)
@@ -536,19 +539,19 @@ module PaiCalc
 
         manzu_bit = 1 << (MANZU_OFFSET + rank)
         if ((candidate_discards & manzu_bit) != 0) &&
-           !scan_add_tiles(m - delta, p, s, z, meld_count, packed_melds, true).zero?
+           !scan_add_tiles(m - delta, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
           mask |= manzu_bit
         end
 
         pinzu_bit = 1 << (PINZU_OFFSET + rank)
         if ((candidate_discards & pinzu_bit) != 0) &&
-           !scan_add_tiles(m, p - delta, s, z, meld_count, packed_melds, true).zero?
+           !scan_add_tiles(m, p - delta, s, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
           mask |= pinzu_bit
         end
 
         souzu_bit = 1 << (SOUZU_OFFSET + rank)
         if ((candidate_discards & souzu_bit) != 0) &&
-           !scan_add_tiles(m, p, s - delta, z, meld_count, packed_melds, true).zero?
+           !scan_add_tiles(m, p, s - delta, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
           mask |= souzu_bit
         end
 
@@ -559,7 +562,7 @@ module PaiCalc
       while rank < HONOR_RANK_COUNT
         honor_bit = 1 << (HONOR_OFFSET + rank)
         if ((candidate_discards & honor_bit) != 0) &&
-           !scan_add_tiles(m, p, s, z - TILE_DELTA[rank], meld_count, packed_melds, true).zero?
+           !scan_add_tiles(m, p, s, z - TILE_DELTA[rank], meld_count, packed_melds, SCAN_MODE_WAITS).zero?
           mask |= honor_bit
         end
         rank += 1
