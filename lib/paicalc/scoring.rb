@@ -1136,13 +1136,15 @@ module PaiCalc
       stored_fu = (yakuman_multiplier > 0) ? 0 : total_fu
 
       if tsumo
+        honba_bonus = honba * HONBA_TSUMO_BONUS
+        high_share = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
         if dealer
-          non_dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + (honba * HONBA_TSUMO_BONUS)
           dealer_payment = 0
+          non_dealer_payment = high_share
           total_payment = non_dealer_payment * DEALER_TSUMO_PAYER_COUNT
         else
-          dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + (honba * HONBA_TSUMO_BONUS)
-          non_dealer_payment = ceil100(base) + (honba * HONBA_TSUMO_BONUS)
+          dealer_payment = high_share
+          non_dealer_payment = ceil100(base) + honba_bonus
           total_payment = dealer_payment + (non_dealer_payment * NON_DEALER_TSUMO_OTHER_COUNT)
         end
       else
@@ -1153,6 +1155,11 @@ module PaiCalc
         total_payment = ron_payment
       end
 
+      pack_score_result(stored_han, stored_fu, dealer_payment, non_dealer_payment, total_payment, yakuman_multiplier)
+    end
+    private_class_method :pack_points
+
+    def pack_score_result(stored_han, stored_fu, dealer_payment, non_dealer_payment, total_payment, yakuman_multiplier)
       (stored_han & RESULT_HAN_MASK) |
         ((stored_fu & RESULT_FU_MASK) << RESULT_FU_SHIFT) |
         (((dealer_payment / POINT_UNIT) & RESULT_PAY_MASK) << RESULT_DEALER_PAY_SHIFT) |
@@ -1160,7 +1167,7 @@ module PaiCalc
         (((total_payment / POINT_UNIT) & RESULT_PAY_MASK) << RESULT_TOTAL_SHIFT) |
         ((yakuman_multiplier & RESULT_YAKUMAN_MASK) << RESULT_YAKUMAN_SHIFT)
     end
-    private_class_method :pack_points
+    private_class_method :pack_score_result
 
     def base_points_for(total_han, total_fu, yakuman_multiplier)
       return BASE_YAKUMAN * yakuman_multiplier if yakuman_multiplier > 0
