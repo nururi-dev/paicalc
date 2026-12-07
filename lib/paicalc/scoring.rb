@@ -219,6 +219,23 @@ module PaiCalc
       YAKU_RYUUIISOU | YAKU_CHINROUTOU | YAKU_CHUUREN | YAKU_CHUUREN_9 |
       YAKU_SUUKANTSU | YAKU_TENHOU | YAKU_CHIHOU
 
+    YAKU_1HAN_MASK =
+      YAKU_RIICHI | YAKU_IPPATSU | YAKU_MENZEN_TSUMO | YAKU_PINFU | YAKU_TANYAO |
+      YAKU_IIPEIKOU | YAKU_YAKUHAI_WHITE_DRAGON | YAKU_YAKUHAI_GREEN_DRAGON |
+      YAKU_YAKUHAI_RED_DRAGON | YAKU_YAKUHAI_ROUND | YAKU_YAKUHAI_SEAT |
+      YAKU_RINSHAN | YAKU_CHANKAN | YAKU_HAITEI | YAKU_HOUTEI
+
+    YAKU_2HAN_FIXED_MASK =
+      YAKU_DOUBLE_RIICHI | YAKU_CHIITOITSU | YAKU_SANSHOKU_DOUKOU |
+      YAKU_SANKANTSU | YAKU_TOITOI | YAKU_SANANKOU |
+      YAKU_SHOUSANGEN | YAKU_HONROUTOU
+
+    YAKU_2HAN_KUISAGARI_MASK =
+      YAKU_CHANTA | YAKU_ITTSUU | YAKU_SANSHOKU_DOUJUN
+
+    YAKU_3HAN_KUISAGARI_MASK =
+      YAKU_JUNCHAN | YAKU_HONITSU
+
     YAKU_NAMES = {
       YAKU_RIICHI => "立直",
       YAKU_IPPATSU => "一発",
@@ -301,7 +318,9 @@ module PaiCalc
                      :NO_RON_OPENED_MELD, :NO_HEAD_FOUND, :MELD_GOAL,
                      :RESULT_MODE_SCORE, :RESULT_MODE_YAKU,
                      :CHUUREN_NONE, :CHUUREN_NORMAL, :CHUUREN_PURE_NINE,
-                     :ITTSUU_SEQUENCE_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK
+                     :ITTSUU_SEQUENCE_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK,
+                     :YAKU_1HAN_MASK, :YAKU_2HAN_FIXED_MASK,
+                     :YAKU_2HAN_KUISAGARI_MASK, :YAKU_3HAN_KUISAGARI_MASK
 
     module_function
 
@@ -1252,10 +1271,7 @@ module PaiCalc
     end
     private_class_method :detect_chuuren
 
-    def count_yakuman_bits(yaku)
-      bits = yaku & YAKUMAN_ONLY_MASK
-      return 0 if bits.zero?
-
+    def popcount(bits)
       count = 0
       until bits.zero?
         bits &= (bits - 1)
@@ -1263,46 +1279,28 @@ module PaiCalc
       end
       count
     end
+    private_class_method :popcount
+
+    def count_yakuman_bits(yaku)
+      bits = yaku & YAKUMAN_ONLY_MASK
+      bits.zero? ? 0 : popcount(bits)
+    end
     private_class_method :count_yakuman_bits
 
     def count_normal_han(yaku, menzen)
-      han = 0
-      # 1-han yaku
-      han += 1 if (yaku & YAKU_RIICHI) != 0
-      han += 1 if (yaku & YAKU_IPPATSU) != 0
-      han += 1 if (yaku & YAKU_MENZEN_TSUMO) != 0
-      han += 1 if (yaku & YAKU_PINFU) != 0
-      han += 1 if (yaku & YAKU_TANYAO) != 0
-      han += 1 if (yaku & YAKU_IIPEIKOU) != 0
-      han += 1 if (yaku & YAKU_YAKUHAI_WHITE_DRAGON) != 0
-      han += 1 if (yaku & YAKU_YAKUHAI_GREEN_DRAGON) != 0
-      han += 1 if (yaku & YAKU_YAKUHAI_RED_DRAGON) != 0
-      han += 1 if (yaku & YAKU_YAKUHAI_ROUND) != 0
-      han += 1 if (yaku & YAKU_YAKUHAI_SEAT) != 0
-      han += 1 if (yaku & YAKU_RINSHAN) != 0
-      han += 1 if (yaku & YAKU_CHANKAN) != 0
-      han += 1 if (yaku & YAKU_HAITEI) != 0
-      han += 1 if (yaku & YAKU_HOUTEI) != 0
+      han = popcount(yaku & YAKU_1HAN_MASK)
 
-      # 2-han yaku (with kuisagari where applicable)
-      han += 2 if (yaku & YAKU_DOUBLE_RIICHI) != 0
-      han += 2 if (yaku & YAKU_CHIITOITSU) != 0
-      han += (menzen ? 2 : 1) if (yaku & YAKU_CHANTA) != 0
-      han += (menzen ? 2 : 1) if (yaku & YAKU_ITTSUU) != 0
-      han += (menzen ? 2 : 1) if (yaku & YAKU_SANSHOKU_DOUJUN) != 0
-      han += 2 if (yaku & YAKU_SANSHOKU_DOUKOU) != 0
-      han += 2 if (yaku & YAKU_SANKANTSU) != 0
-      han += 2 if (yaku & YAKU_TOITOI) != 0
-      han += 2 if (yaku & YAKU_SANANKOU) != 0
-      han += 2 if (yaku & YAKU_SHOUSANGEN) != 0
-      han += 2 if (yaku & YAKU_HONROUTOU) != 0
+      fixed_2han = yaku & YAKU_2HAN_FIXED_MASK
+      han += popcount(fixed_2han) * 2 unless fixed_2han.zero?
 
-      # 3-han / 6-han yaku (with kuisagari)
+      kuisagari_2han = yaku & YAKU_2HAN_KUISAGARI_MASK
+      han += popcount(kuisagari_2han) * (menzen ? 2 : 1) unless kuisagari_2han.zero?
+
+      kuisagari_3han = yaku & YAKU_3HAN_KUISAGARI_MASK
+      han += popcount(kuisagari_3han) * (menzen ? 3 : 2) unless kuisagari_3han.zero?
+
       han += 3 if (yaku & YAKU_RYANPEIKOU) != 0
-      han += (menzen ? 3 : 2) if (yaku & YAKU_JUNCHAN) != 0
-      han += (menzen ? 3 : 2) if (yaku & YAKU_HONITSU) != 0
       han += (menzen ? 6 : 5) if (yaku & YAKU_CHINITSU) != 0
-
       han
     end
     private_class_method :count_normal_han
