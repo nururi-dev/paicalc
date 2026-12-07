@@ -305,6 +305,7 @@ module PaiCalc
       return 0 if (scan_mode == SCAN_MODE_WAITS) && (current_shanten != TENPAI)
 
       target_shanten = current_shanten - 1
+      target_missing = target_shanten + 1
       exhausted_mask = exhausted_tiles_mask(m, p, s, z, packed_melds)
       mask = 0
 
@@ -312,12 +313,12 @@ module PaiCalc
         mask |=
           if required_melds.zero?
             head_only_add_mask(
-              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_shanten + 1, exhausted_mask
+              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing, exhausted_mask
             )
           else
             regular_add_mask(
               m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-              pinzu_honor, without_manzu, required_melds, target_shanten + 1, exhausted_mask
+              pinzu_honor, without_manzu, required_melds, target_missing, exhausted_mask
             )
           end
       end
@@ -386,7 +387,8 @@ module PaiCalc
         while rank < rank_count
           shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
           tile_bit = 1 << (suit_offset + rank)
-          if (((suit_value >> shift) & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
+          copies = (suit_value >> shift) & COUNT_MASK
+          if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
             entry = lut[(suit_value + TILE_DELTA[rank]) & INDEX_MASK]
             mask |= tile_bit if ((entry >> with_head_shift) & LANE_MASK) <= target_missing
           end
@@ -405,10 +407,12 @@ module PaiCalc
       while rank < rank_count
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         tile_bit = 1 << (suit_offset + rank)
-        if (((suit_value >> shift) & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
+        copies = (suit_value >> shift) & COUNT_MASK
+        if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
           entry = lut[(suit_value + TILE_DELTA[rank]) & INDEX_MASK]
           sums = reversed_without + (entry & active_mask)
-          mask |= tile_bit if (((sums | active_guard) - threshold) & active_guard) != active_guard
+          remaining_guards = ((sums | active_guard) - threshold) & active_guard
+          mask |= tile_bit if remaining_guards != active_guard
         end
         rank += 1
       end
@@ -456,7 +460,8 @@ module PaiCalc
       while rank < rank_count
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         tile_bit = 1 << (suit_offset + rank)
-        if (((suit_value >> shift) & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
+        copies = (suit_value >> shift) & COUNT_MASK
+        if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
           if always_satisfied
             mask |= tile_bit
           else
@@ -621,15 +626,16 @@ module PaiCalc
         return discards_exact_fallback(m, p, s, z, meld_count, target_shanten) if total_closed > standard_drawn_tiles
       end
 
+      target_missing = target_shanten + 1
       mask = 0
       if base_regular <= target_shanten
         mask |=
           if required_melds.zero?
-            head_only_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_shanten + 1)
+            head_only_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing)
           else
             regular_discard_mask(
               m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-              pinzu_honor, without_manzu, required_melds, target_shanten + 1
+              pinzu_honor, without_manzu, required_melds, target_missing
             )
           end
       end
@@ -739,7 +745,8 @@ module PaiCalc
         if ((suit_value >> shift) & COUNT_MASK) != 0
           entry = lut[(suit_value - TILE_DELTA[rank]) & INDEX_MASK]
           sums = reversed_without + (entry & active_mask)
-          mask |= (1 << (suit_offset + rank)) if (((sums | active_guard) - threshold) & active_guard) != active_guard
+          remaining_guards = ((sums | active_guard) - threshold) & active_guard
+          mask |= (1 << (suit_offset + rank)) if remaining_guards != active_guard
         end
         rank += 1
       end
@@ -879,7 +886,9 @@ module PaiCalc
     # --- Summary & Scalar Helpers ---
 
     def head_missing_for_entry(entry)
-      entry.zero? ? EMPTY_HEAD_MISSING : ((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
+      return EMPTY_HEAD_MISSING if entry.zero?
+
+      (entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
     end
     private_class_method :head_missing_for_entry
 
