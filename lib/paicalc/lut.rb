@@ -302,57 +302,58 @@ module PaiCalc
       # Separable 1D distance transform along each tile rank dimension (0...rank_count).
       # Computes exact D_c(k, h) = min_t (f(t) + sum_r max(0, t_r - c_r)) across all 10 lanes in parallel.
       def propagate_min_distances!(table, rank_count, size)
-        lanes_one = ALL_LANES_ONE
-        lanes_infinity = ALL_LANES_INFINITY
-
         dimension = 0
         while dimension < rank_count
-          stride = BASE5_WEIGHTS[dimension]
-          block = stride * BASE_RADIX
-          base = 0
-
-          while base < size
-            index0 = base
-            limit = base + stride
-            while index0 < limit
-              index1 = index0 + stride
-              index2 = index1 + stride
-              index3 = index2 + stride
-              index4 = index3 + stride
-
-              value0 = table[index0]
-              value1 = table[index1]
-              value2 = table[index2]
-              value3 = table[index3]
-              value4 = table[index4]
-
-              # Skip lines where every element is still infinity across all 10 lanes
-              if (value0 & value1 & value2 & value3 & value4) != lanes_infinity
-                # Forward pass: t <= c (surplus tiles cost 0)
-                value1 = packed_lanes_min(value1, value0)
-                value2 = packed_lanes_min(value2, value1)
-                value3 = packed_lanes_min(value3, value2)
-                value4 = packed_lanes_min(value4, value3)
-
-                # Backward pass: t > c (each missing tile costs +1)
-                value3 = packed_lanes_min(value3, value4 + lanes_one)
-                value2 = packed_lanes_min(value2, value3 + lanes_one)
-                value1 = packed_lanes_min(value1, value2 + lanes_one)
-                value0 = packed_lanes_min(value0, value1 + lanes_one)
-
-                table[index0] = value0
-                table[index1] = value1
-                table[index2] = value2
-                table[index3] = value3
-                table[index4] = value4
-              end
-
-              index0 += 1
-            end
-            base += block
-          end
-
+          propagate_dimension!(table, BASE5_WEIGHTS[dimension], size)
           dimension += 1
+        end
+      end
+
+      def propagate_dimension!(table, stride, size)
+        lanes_one = ALL_LANES_ONE
+        lanes_infinity = ALL_LANES_INFINITY
+        block = stride * BASE_RADIX
+        base = 0
+
+        while base < size
+          index0 = base
+          limit = base + stride
+          while index0 < limit
+            index1 = index0 + stride
+            index2 = index1 + stride
+            index3 = index2 + stride
+            index4 = index3 + stride
+
+            value0 = table[index0]
+            value1 = table[index1]
+            value2 = table[index2]
+            value3 = table[index3]
+            value4 = table[index4]
+
+            # Skip lines where every element is still infinity across all 10 lanes
+            if (value0 & value1 & value2 & value3 & value4) != lanes_infinity
+              # Forward pass: t <= c (surplus tiles cost 0)
+              value1 = packed_lanes_min(value1, value0)
+              value2 = packed_lanes_min(value2, value1)
+              value3 = packed_lanes_min(value3, value2)
+              value4 = packed_lanes_min(value4, value3)
+
+              # Backward pass: t > c (each missing tile costs +1)
+              value3 = packed_lanes_min(value3, value4 + lanes_one)
+              value2 = packed_lanes_min(value2, value3 + lanes_one)
+              value1 = packed_lanes_min(value1, value2 + lanes_one)
+              value0 = packed_lanes_min(value0, value1 + lanes_one)
+
+              table[index0] = value0
+              table[index1] = value1
+              table[index2] = value2
+              table[index3] = value3
+              table[index4] = value4
+            end
+
+            index0 += 1
+          end
+          base += block
         end
       end
 
