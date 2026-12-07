@@ -522,15 +522,15 @@ module PaiCalc
     # A valid regular hand has exactly one suit with total % 3 == 2 (the head suit)
     # and the other three suits with total % 3 == 0.
     def identify_head_suit_offset(m, p, s, z)
-      m_mod = Hand.suit_total(m) % 3
-      p_mod = Hand.suit_total(p) % 3
-      s_mod = Hand.suit_total(s) % 3
-      z_mod = Hand.suit_total(z) % 3
+      manzu_remainder = Hand.suit_total(m) % 3
+      pinzu_remainder = Hand.suit_total(p) % 3
+      souzu_remainder = Hand.suit_total(s) % 3
+      honor_remainder = Hand.suit_total(z) % 3
 
-      return MANZU_OFFSET if (m_mod == 2) && p_mod.zero? && s_mod.zero? && z_mod.zero?
-      return PINZU_OFFSET if m_mod.zero? && (p_mod == 2) && s_mod.zero? && z_mod.zero?
-      return SOUZU_OFFSET if m_mod.zero? && p_mod.zero? && (s_mod == 2) && z_mod.zero?
-      return HONOR_OFFSET if m_mod.zero? && p_mod.zero? && s_mod.zero? && (z_mod == 2)
+      return MANZU_OFFSET if (manzu_remainder == 2) && (pinzu_remainder | souzu_remainder | honor_remainder).zero?
+      return PINZU_OFFSET if (pinzu_remainder == 2) && (manzu_remainder | souzu_remainder | honor_remainder).zero?
+      return SOUZU_OFFSET if (souzu_remainder == 2) && (manzu_remainder | pinzu_remainder | honor_remainder).zero?
+      return HONOR_OFFSET if (honor_remainder == 2) && (manzu_remainder | pinzu_remainder | souzu_remainder).zero?
 
       NO_HEAD_FOUND
     end
