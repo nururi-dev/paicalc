@@ -703,13 +703,12 @@ module PaiCalc
       best_ron_opened_index = NO_RON_OPENED_MELD
 
       if head == win_tile
-        candidate = score_candidate(packed_melds, head, WAIT_TANKI, NO_RON_OPENED_MELD, all_tiles_mask, scoring_context)
-        rank = score_rank(candidate)
-        if rank > best_rank
-          best_rank = rank
-          best_score = candidate
+        best_score = score_candidate(
+          packed_melds, head, WAIT_TANKI, NO_RON_OPENED_MELD, all_tiles_mask, scoring_context
+        )
+        unless best_score.zero?
+          best_rank = score_rank(best_score)
           best_wait_type = WAIT_TANKI
-          best_ron_opened_index = NO_RON_OPENED_MELD
         end
       end
 
@@ -719,34 +718,24 @@ module PaiCalc
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
 
-        completes_closed_sequence =
-          (meld_type == PACKED_SEQUENCE_CLOSED) && (win_tile >= base) && (win_tile <= (base + 2))
-        completes_closed_triplet = (meld_type == PACKED_TRIPLET_CLOSED) && (base == win_tile)
-
-        if completes_closed_sequence
+        if (meld_type == PACKED_SEQUENCE_CLOSED) && (win_tile >= base) && (win_tile <= (base + 2))
           wait_type = sequence_wait_type(base, win_tile)
-          candidate = score_candidate(
-            packed_melds, head, wait_type, NO_RON_OPENED_MELD, all_tiles_mask, scoring_context
-          )
-          rank = score_rank(candidate)
-          if rank > best_rank
-            best_rank = rank
-            best_score = candidate
-            best_wait_type = wait_type
-            best_ron_opened_index = NO_RON_OPENED_MELD
-          end
-        elsif completes_closed_triplet
+          ron_opened_index = NO_RON_OPENED_MELD
+        elsif (meld_type == PACKED_TRIPLET_CLOSED) && (base == win_tile)
+          wait_type = WAIT_SHANPON
           ron_opened_index = tsumo ? NO_RON_OPENED_MELD : slot_index
-          candidate = score_candidate(
-            packed_melds, head, WAIT_SHANPON, ron_opened_index, all_tiles_mask, scoring_context
-          )
-          rank = score_rank(candidate)
-          if rank > best_rank
-            best_rank = rank
-            best_score = candidate
-            best_wait_type = WAIT_SHANPON
-            best_ron_opened_index = ron_opened_index
-          end
+        else
+          slot_index += 1
+          next
+        end
+
+        candidate = score_candidate(packed_melds, head, wait_type, ron_opened_index, all_tiles_mask, scoring_context)
+        rank = score_rank(candidate)
+        if rank > best_rank
+          best_rank = rank
+          best_score = candidate
+          best_wait_type = wait_type
+          best_ron_opened_index = ron_opened_index
         end
 
         slot_index += 1
