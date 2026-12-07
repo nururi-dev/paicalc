@@ -162,6 +162,13 @@ module PaiCalc
     CHUUREN_PURE_NINE = 2
 
     ITTSUU_SEQUENCE_MASK = (1 << 0) | (1 << 3) | (1 << 6) # 123, 456, 789
+    EDGE_SEQUENCE_SUIT_MASK = (1 << TERMINAL_LOW_RANK) | (1 << SEQUENCE_MAX_START_RANK)
+    EDGE_SEQUENCE_MASK =
+      (EDGE_SEQUENCE_SUIT_MASK << MANZU_OFFSET) |
+      (EDGE_SEQUENCE_SUIT_MASK << PINZU_OFFSET) |
+      (EDGE_SEQUENCE_SUIT_MASK << SOUZU_OFFSET)
+    WIND_TILES_MASK = 0xF << EAST_TILE
+    DRAGON_TILES_MASK = 0x7 << DRAGON_START
     NO_SEQUENCE_KEY = 0xFF
 
     # --- Yaku Bitmask Constants (45 bits, positive Fixnum) ---
@@ -318,7 +325,8 @@ module PaiCalc
                      :NO_RON_OPENED_MELD, :NO_HEAD_FOUND, :MELD_GOAL,
                      :RESULT_MODE_SCORE, :RESULT_MODE_YAKU,
                      :CHUUREN_NONE, :CHUUREN_NORMAL, :CHUUREN_PURE_NINE,
-                     :ITTSUU_SEQUENCE_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK,
+                     :ITTSUU_SEQUENCE_MASK, :EDGE_SEQUENCE_SUIT_MASK, :EDGE_SEQUENCE_MASK,
+                     :WIND_TILES_MASK, :DRAGON_TILES_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK,
                      :YAKU_1HAN_MASK, :YAKU_2HAN_FIXED_MASK,
                      :YAKU_2HAN_KUISAGARI_MASK, :YAKU_3HAN_KUISAGARI_MASK
 
@@ -869,30 +877,11 @@ module PaiCalc
     private_class_method :evaluate_chiitoitsu_yaku
 
     def evaluate_regular_yaku(packed_melds, head, wait_type, ron_opened_index, all_tiles_mask, scoring_context)
-      menzen = (scoring_context & SCORING_MENZEN_BIT) != 0
-      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
-      round_wind = (scoring_context >> CONTEXT_ROUND_WIND_SHIFT) & CONTEXT_WIND_MASK
-      seat_wind = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK
-      round_tile = EAST_TILE + round_wind
-      seat_tile = EAST_TILE + seat_wind
-
+      sequence_mask = 0
+      triplet_mask = 0
       sequence_count = 0
-      triplet_count = 0
       concealed_triplet_count = 0
       quad_count = 0
-      dragon_triplets = 0
-      wind_triplets = 0
-      yakuhai_bits = 0
-      all_non_simple_melds = true
-      all_terminal_melds = true
-
-      # Sequence start-rank masks (bits 0..6) and Triplet/Quad rank masks (bits 0..8) per suit
-      manzu_sequences = 0; pinzu_sequences = 0; souzu_sequences = 0
-      manzu_triplets = 0;  pinzu_triplets = 0;  souzu_triplets = 0
-
-      # Sequence keys for Iipeikou / Ryanpeikou (NO_SEQUENCE_KEY for non-sequence melds)
-      sequence_key0 = NO_SEQUENCE_KEY; sequence_key1 = NO_SEQUENCE_KEY
-      sequence_key2 = NO_SEQUENCE_KEY; sequence_key3 = NO_SEQUENCE_KEY
 
       index = 0
       while index < MELD_GOAL
@@ -900,69 +889,21 @@ module PaiCalc
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = effective_meld_type(meld, index, ron_opened_index)
 
-        sequence_meld = (meld_type == PACKED_SEQUENCE_CLOSED) || (meld_type == PACKED_SEQUENCE_OPEN)
-        if sequence_meld
+        if (meld_type == PACKED_SEQUENCE_CLOSED) || (meld_type == PACKED_SEQUENCE_OPEN)
           sequence_count += 1
-          rank = base % SUIT_RANK_COUNT
-          if base < PINZU_OFFSET
-            manzu_sequences |= (1 << rank)
-          elsif base < SOUZU_OFFSET
-            pinzu_sequences |= (1 << rank)
-          else
-            souzu_sequences |= (1 << rank)
-          end
-
-          edge_sequence = (rank == TERMINAL_LOW_RANK) || (rank == SEQUENCE_MAX_START_RANK)
-          unless edge_sequence
-            all_non_simple_melds = false
-            all_terminal_melds = false
-          end
-
-          case index
-          when 0 then sequence_key0 = base
-          when 1 then sequence_key1 = base
-          when 2 then sequence_key2 = base
-          when 3 then sequence_key3 = base
-          end
+          sequence_mask |= (1 << base)
         else
-          triplet_count += 1
-          concealed_meld = (meld_type == PACKED_TRIPLET_CLOSED) || (meld_type == PACKED_QUAD_CLOSED)
-          quad_meld = (meld_type == PACKED_QUAD_OPEN) || (meld_type == PACKED_QUAD_CLOSED)
-          concealed_triplet_count += 1 if concealed_meld
-          quad_count += 1 if quad_meld
-
-          if base < HONOR_OFFSET
-            rank = base % SUIT_RANK_COUNT
-            if base < PINZU_OFFSET
-              manzu_triplets |= (1 << rank)
-            elsif base < SOUZU_OFFSET
-              pinzu_triplets |= (1 << rank)
-            else
-              souzu_triplets |= (1 << rank)
-            end
-
-            terminal = (rank == TERMINAL_LOW_RANK) || (rank == TERMINAL_HIGH_RANK)
-            unless terminal
-              all_non_simple_melds = false
-              all_terminal_melds = false
-            end
-          else
-            all_terminal_melds = false
-            if base >= DRAGON_START
-              dragon_triplets += 1
-              yakuhai_bits |= YAKU_YAKUHAI_WHITE_DRAGON if base == WHITE_DRAGON_TILE
-              yakuhai_bits |= YAKU_YAKUHAI_GREEN_DRAGON if base == GREEN_DRAGON_TILE
-              yakuhai_bits |= YAKU_YAKUHAI_RED_DRAGON   if base == RED_DRAGON_TILE
-            else
-              wind_triplets += 1
-              yakuhai_bits |= YAKU_YAKUHAI_ROUND if base == round_tile
-              yakuhai_bits |= YAKU_YAKUHAI_SEAT  if base == seat_tile
-            end
-          end
+          triplet_mask |= (1 << base)
+          concealed_triplet_count += 1 if (meld_type == PACKED_TRIPLET_CLOSED) || (meld_type == PACKED_QUAD_CLOSED)
+          quad_count += 1 if (meld_type == PACKED_QUAD_OPEN) || (meld_type == PACKED_QUAD_CLOSED)
         end
-
         index += 1
       end
+
+      dragon_bits = triplet_mask & DRAGON_TILES_MASK
+      wind_bits = triplet_mask & WIND_TILES_MASK
+      dragon_triplets = dragon_bits.zero? ? 0 : popcount(dragon_bits)
+      wind_triplets = wind_bits.zero? ? 0 : popcount(wind_bits)
 
       yakuman = evaluate_yakuman(
         all_tiles_mask, head, wait_type, scoring_context,
@@ -970,7 +911,14 @@ module PaiCalc
       )
       return yakuman unless yakuman.zero?
 
-      yaku = situational_yaku_for(scoring_context, menzen, tsumo) | yakuhai_bits
+      menzen = (scoring_context & SCORING_MENZEN_BIT) != 0
+      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
+      round_wind = (scoring_context >> CONTEXT_ROUND_WIND_SHIFT) & CONTEXT_WIND_MASK
+      seat_wind = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK
+
+      yaku = situational_yaku_for(scoring_context, menzen, tsumo)
+      yaku |= yakuhai_yaku_for(triplet_mask, round_wind, seat_wind) unless (triplet_mask & Hand::HONOR_MASK).zero?
+
       pinfu_eligible =
         menzen &&
         (sequence_count == MELD_GOAL) &&
@@ -979,25 +927,56 @@ module PaiCalc
       yaku |= YAKU_PINFU if pinfu_eligible
       yaku |= YAKU_TANYAO if (all_tiles_mask & Hand::NON_SIMPLE_MASK).zero?
 
-      peikou_eligible = menzen && (sequence_count >= 2)
-      if peikou_eligible
-        peikou_pairs = count_peikou_pairs(sequence_key0, sequence_key1, sequence_key2, sequence_key3)
-        yaku |= YAKU_RYANPEIKOU if peikou_pairs == 2
-        yaku |= YAKU_IIPEIKOU if peikou_pairs == 1
+      if menzen && (sequence_count >= 2) && (popcount(sequence_mask) < sequence_count)
+        yaku |= peikou_yaku_for(packed_melds)
       end
 
-      yaku |= evaluate_sequence_yaku(manzu_sequences, pinzu_sequences, souzu_sequences)
-      yaku |= YAKU_SANSHOKU_DOUKOU if (manzu_triplets & pinzu_triplets & souzu_triplets) != 0
-      yaku |= YAKU_TOITOI if triplet_count == MELD_GOAL
+      yaku |= evaluate_sequence_yaku(sequence_mask) unless sequence_mask.zero?
+      sanshoku_doukou = triplet_mask & (triplet_mask >> PINZU_OFFSET) & (triplet_mask >> SOUZU_OFFSET) & SUIT_MASK_9
+      yaku |= YAKU_SANSHOKU_DOUKOU unless sanshoku_doukou.zero?
+      yaku |= YAKU_TOITOI if sequence_count.zero?
       yaku |= YAKU_SANANKOU if concealed_triplet_count == 3
       yaku |= YAKU_SANKANTSU if quad_count == 3
       dragon_head = (head >= DRAGON_START) && (head <= RED_DRAGON_TILE)
       yaku |= YAKU_SHOUSANGEN if (dragon_triplets == 2) && dragon_head
 
-      yaku |= evaluate_terminal_yaku(all_tiles_mask, head, all_terminal_melds, all_non_simple_melds, sequence_count)
+      yaku |= evaluate_terminal_yaku(all_tiles_mask, head, sequence_mask, triplet_mask, sequence_count)
       yaku | flush_yaku_for(all_tiles_mask)
     end
     private_class_method :evaluate_regular_yaku
+
+    def yakuhai_yaku_for(triplet_mask, round_wind, seat_wind)
+      yaku = 0
+      yaku |= YAKU_YAKUHAI_WHITE_DRAGON if (triplet_mask & (1 << WHITE_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_GREEN_DRAGON if (triplet_mask & (1 << GREEN_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_RED_DRAGON   if (triplet_mask & (1 << RED_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_ROUND if (triplet_mask & (1 << (EAST_TILE + round_wind))) != 0
+      yaku |= YAKU_YAKUHAI_SEAT  if (triplet_mask & (1 << (EAST_TILE + seat_wind))) != 0
+      yaku
+    end
+    private_class_method :yakuhai_yaku_for
+
+    def peikou_yaku_for(packed_melds)
+      key0 = sequence_key_at(packed_melds, 0)
+      key1 = sequence_key_at(packed_melds, 1)
+      key2 = sequence_key_at(packed_melds, 2)
+      key3 = sequence_key_at(packed_melds, 3)
+
+      peikou_pairs = count_peikou_pairs(key0, key1, key2, key3)
+      return YAKU_RYANPEIKOU if peikou_pairs == 2
+      return YAKU_IIPEIKOU if peikou_pairs == 1
+
+      0
+    end
+    private_class_method :peikou_yaku_for
+
+    def sequence_key_at(packed_melds, index)
+      meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
+      meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
+      sequence_meld = (meld_type == PACKED_SEQUENCE_CLOSED) || (meld_type == PACKED_SEQUENCE_OPEN)
+      sequence_meld ? (meld & PACKED_MELD_BASE_MASK) : NO_SEQUENCE_KEY
+    end
+    private_class_method :sequence_key_at
 
     def evaluate_yakuman(all_tiles_mask, head, wait_type, scoring_context,
                          concealed_triplet_count, quad_count, dragon_triplets, wind_triplets)
@@ -1029,28 +1008,30 @@ module PaiCalc
     end
     private_class_method :evaluate_yakuman
 
-    def evaluate_sequence_yaku(manzu_sequences, pinzu_sequences, souzu_sequences)
+    def evaluate_sequence_yaku(sequence_mask)
       yaku = 0
-      yaku |= YAKU_SANSHOKU_DOUJUN if (manzu_sequences & pinzu_sequences & souzu_sequences) != 0
+      sanshoku_doujun = sequence_mask & (sequence_mask >> PINZU_OFFSET) & (sequence_mask >> SOUZU_OFFSET) & SUIT_MASK_9
+      yaku |= YAKU_SANSHOKU_DOUJUN unless sanshoku_doujun.zero?
       ittsuu =
-        ((manzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
-        ((pinzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
-        ((souzu_sequences & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK)
+        ((sequence_mask & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
+        (((sequence_mask >> PINZU_OFFSET) & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK) ||
+        (((sequence_mask >> SOUZU_OFFSET) & ITTSUU_SEQUENCE_MASK) == ITTSUU_SEQUENCE_MASK)
       yaku |= YAKU_ITTSUU if ittsuu
       yaku
     end
     private_class_method :evaluate_sequence_yaku
 
     # Honroutou / Junchan / Chanta (mutually exclusive)
-    def evaluate_terminal_yaku(all_tiles_mask, head, all_terminal_melds, all_non_simple_melds, sequence_count)
+    def evaluate_terminal_yaku(all_tiles_mask, head, sequence_mask, triplet_mask, sequence_count)
       return YAKU_HONROUTOU if (all_tiles_mask & Hand::SIMPLE_MASK).zero?
       return 0 if sequence_count.zero?
+      return 0 unless (sequence_mask & ~EDGE_SEQUENCE_MASK).zero?
 
       terminal_head = (Hand::TERMINAL_MASK & (1 << head)) != 0
-      return YAKU_JUNCHAN if all_terminal_melds && terminal_head
+      return YAKU_JUNCHAN if (triplet_mask & ~Hand::TERMINAL_MASK).zero? && terminal_head
 
       non_simple_head = (Hand::NON_SIMPLE_MASK & (1 << head)) != 0
-      return YAKU_CHANTA if all_non_simple_melds && non_simple_head
+      return YAKU_CHANTA if (triplet_mask & Hand::SIMPLE_MASK).zero? && non_simple_head
 
       0
     end
