@@ -416,26 +416,26 @@ module PaiCalc
     def head_only_add_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
                            target_missing, exhausted_mask)
       skip_empty_suit = target_missing.zero?
-      hm_manzu = head_missing_for_entry(manzu_entry)
-      hm_pinzu = head_missing_for_entry(pinzu_entry)
-      hm_souzu = head_missing_for_entry(souzu_entry)
-      hm_honor = head_missing_for_entry(honor_entry)
+      manzu_head_missing = head_missing_for_entry(manzu_entry)
+      pinzu_head_missing = head_missing_for_entry(pinzu_entry)
+      souzu_head_missing = head_missing_for_entry(souzu_entry)
+      honor_head_missing = head_missing_for_entry(honor_entry)
 
       mask = 0
       unless skip_empty_suit && m.zero?
-        other_min = min_three(hm_pinzu, hm_souzu, hm_honor)
+        other_min = min_three(pinzu_head_missing, souzu_head_missing, honor_head_missing)
         mask |= scan_suit_head_only_add(m, MANZU_OFFSET, other_min, target_missing, exhausted_mask)
       end
       unless skip_empty_suit && p.zero?
-        other_min = min_three(hm_manzu, hm_souzu, hm_honor)
+        other_min = min_three(manzu_head_missing, souzu_head_missing, honor_head_missing)
         mask |= scan_suit_head_only_add(p, PINZU_OFFSET, other_min, target_missing, exhausted_mask)
       end
       unless skip_empty_suit && s.zero?
-        other_min = min_three(hm_manzu, hm_pinzu, hm_honor)
+        other_min = min_three(manzu_head_missing, pinzu_head_missing, honor_head_missing)
         mask |= scan_suit_head_only_add(s, SOUZU_OFFSET, other_min, target_missing, exhausted_mask)
       end
       unless skip_empty_suit && z.zero?
-        other_min = min_three(hm_manzu, hm_pinzu, hm_souzu)
+        other_min = min_three(manzu_head_missing, pinzu_head_missing, souzu_head_missing)
         mask |= scan_suit_head_only_add(z, HONOR_OFFSET, other_min, target_missing, exhausted_mask)
       end
       mask
@@ -745,23 +745,27 @@ module PaiCalc
     private_class_method :scan_suit_regular_discard
 
     def head_only_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing)
-      hm_manzu = head_missing_for_entry(manzu_entry)
-      hm_pinzu = head_missing_for_entry(pinzu_entry)
-      hm_souzu = head_missing_for_entry(souzu_entry)
-      hm_honor = head_missing_for_entry(honor_entry)
+      manzu_head_missing = head_missing_for_entry(manzu_entry)
+      pinzu_head_missing = head_missing_for_entry(pinzu_entry)
+      souzu_head_missing = head_missing_for_entry(souzu_entry)
+      honor_head_missing = head_missing_for_entry(honor_entry)
 
       mask = 0
       unless m.zero?
-        mask |= scan_suit_head_only_discard(m, MANZU_OFFSET, min_three(hm_pinzu, hm_souzu, hm_honor), target_missing)
+        other_min = min_three(pinzu_head_missing, souzu_head_missing, honor_head_missing)
+        mask |= scan_suit_head_only_discard(m, MANZU_OFFSET, other_min, target_missing)
       end
       unless p.zero?
-        mask |= scan_suit_head_only_discard(p, PINZU_OFFSET, min_three(hm_manzu, hm_souzu, hm_honor), target_missing)
+        other_min = min_three(manzu_head_missing, souzu_head_missing, honor_head_missing)
+        mask |= scan_suit_head_only_discard(p, PINZU_OFFSET, other_min, target_missing)
       end
       unless s.zero?
-        mask |= scan_suit_head_only_discard(s, SOUZU_OFFSET, min_three(hm_manzu, hm_pinzu, hm_honor), target_missing)
+        other_min = min_three(manzu_head_missing, pinzu_head_missing, honor_head_missing)
+        mask |= scan_suit_head_only_discard(s, SOUZU_OFFSET, other_min, target_missing)
       end
       unless z.zero?
-        mask |= scan_suit_head_only_discard(z, HONOR_OFFSET, min_three(hm_manzu, hm_pinzu, hm_souzu), target_missing)
+        other_min = min_three(manzu_head_missing, pinzu_head_missing, souzu_head_missing)
+        mask |= scan_suit_head_only_discard(z, HONOR_OFFSET, other_min, target_missing)
       end
       mask
     end
@@ -798,11 +802,11 @@ module PaiCalc
       while rank < SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         copies = (m >> shift) & COUNT_MASK
-        mask |= (1 << (MANZU_OFFSET + rank)) if chiitoitsu_discard_ok?(copies, single_costs_one, slack)
+        mask |= (1 << (MANZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
         copies = (p >> shift) & COUNT_MASK
-        mask |= (1 << (PINZU_OFFSET + rank)) if chiitoitsu_discard_ok?(copies, single_costs_one, slack)
+        mask |= (1 << (PINZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
         copies = (s >> shift) & COUNT_MASK
-        mask |= (1 << (SOUZU_OFFSET + rank)) if chiitoitsu_discard_ok?(copies, single_costs_one, slack)
+        mask |= (1 << (SOUZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
         rank += 1
       end
 
@@ -810,21 +814,21 @@ module PaiCalc
       while rank < HONOR_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         copies = (z >> shift) & COUNT_MASK
-        mask |= (1 << (HONOR_OFFSET + rank)) if chiitoitsu_discard_ok?(copies, single_costs_one, slack)
+        mask |= (1 << (HONOR_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
         rank += 1
       end
       mask
     end
     private_class_method :chiitoitsu_discard_mask
 
-    def chiitoitsu_discard_ok?(copies, single_costs_one, slack)
+    def acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
       return false if copies.zero?
       return true if (copies >= 3) || (slack >= 1)
       return false if copies == 2
 
       !single_costs_one
     end
-    private_class_method :chiitoitsu_discard_ok?
+    private_class_method :acceptable_chiitoitsu_discard?
 
     def kokushi_discard_mask(m, p, s, z, kokushi_pairs, slack)
       pair_costs_one = (kokushi_pairs == 1)
@@ -835,11 +839,17 @@ module PaiCalc
         terminal_rank = rank.zero? || (rank == TERMINAL_HIGH_RANK)
 
         copies = (m >> shift) & COUNT_MASK
-        mask |= (1 << (MANZU_OFFSET + rank)) if kokushi_discard_ok?(copies, terminal_rank, pair_costs_one, slack)
+        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+          mask |= (1 << (MANZU_OFFSET + rank))
+        end
         copies = (p >> shift) & COUNT_MASK
-        mask |= (1 << (PINZU_OFFSET + rank)) if kokushi_discard_ok?(copies, terminal_rank, pair_costs_one, slack)
+        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+          mask |= (1 << (PINZU_OFFSET + rank))
+        end
         copies = (s >> shift) & COUNT_MASK
-        mask |= (1 << (SOUZU_OFFSET + rank)) if kokushi_discard_ok?(copies, terminal_rank, pair_costs_one, slack)
+        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+          mask |= (1 << (SOUZU_OFFSET + rank))
+        end
         rank += 1
       end
 
@@ -847,21 +857,21 @@ module PaiCalc
       while rank < HONOR_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         copies = (z >> shift) & COUNT_MASK
-        mask |= (1 << (HONOR_OFFSET + rank)) if kokushi_discard_ok?(copies, true, pair_costs_one, slack)
+        mask |= (1 << (HONOR_OFFSET + rank)) if acceptable_kokushi_discard?(copies, true, pair_costs_one, slack)
         rank += 1
       end
       mask
     end
     private_class_method :kokushi_discard_mask
 
-    def kokushi_discard_ok?(copies, orphan_tile, pair_costs_one, slack)
+    def acceptable_kokushi_discard?(copies, orphan_tile, pair_costs_one, slack)
       return false if copies.zero?
       return true if !orphan_tile || (copies >= 3) || (slack >= 1)
       return false if copies == 1
 
       !pair_costs_one
     end
-    private_class_method :kokushi_discard_ok?
+    private_class_method :acceptable_kokushi_discard?
 
     # --- Summary & Scalar Helpers ---
 
