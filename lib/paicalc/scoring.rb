@@ -898,10 +898,7 @@ module PaiCalc
       while index < MELD_GOAL
         meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         base = meld & PACKED_MELD_BASE_MASK
-        meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
-        # A closed triplet completed by Ron counts as open for fu and concealed-triplet yaku.
-        ron_opened_triplet = (index == ron_opened_index) && (meld_type == PACKED_TRIPLET_CLOSED)
-        meld_type = PACKED_TRIPLET_OPEN if ron_opened_triplet
+        meld_type = effective_meld_type(meld, index, ron_opened_index)
 
         sequence_meld = (meld_type == PACKED_SEQUENCE_CLOSED) || (meld_type == PACKED_SEQUENCE_OPEN)
         if sequence_meld
@@ -1082,30 +1079,7 @@ module PaiCalc
         fu += YAKUHAI_HEAD_FU if head == (EAST_TILE + seat_wind)
       end
 
-      # Melds fu
-      index = 0
-      while index < MELD_GOAL
-        meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
-        base = meld & PACKED_MELD_BASE_MASK
-        meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
-        ron_opened_triplet = (index == ron_opened_index) && (meld_type == PACKED_TRIPLET_CLOSED)
-        meld_type = PACKED_TRIPLET_OPEN if ron_opened_triplet
-
-        triplet_or_quad = (meld_type != PACKED_SEQUENCE_CLOSED) && (meld_type != PACKED_SEQUENCE_OPEN)
-        if triplet_or_quad
-          non_simple = (Hand::NON_SIMPLE_MASK & (1 << base)) != 0
-          simple_fu =
-            case meld_type
-            when PACKED_TRIPLET_OPEN   then TRIPLET_OPEN_SIMPLE_FU
-            when PACKED_TRIPLET_CLOSED then TRIPLET_CLOSED_SIMPLE_FU
-            when PACKED_QUAD_OPEN      then QUAD_OPEN_SIMPLE_FU
-            when PACKED_QUAD_CLOSED    then QUAD_CLOSED_SIMPLE_FU
-            else 0
-            end
-          fu += non_simple ? (simple_fu * NON_SIMPLE_FU_MULTIPLIER) : simple_fu
-        end
-        index += 1
-      end
+      fu += melds_fu(packed_melds, ron_opened_index)
 
       # Open pinfu-shape (open hand with 0 extra fu on ron) -> 30 fu (Tenhou/Jantama standard)
       open_pinfu_shape = !menzen && (fu == BASE_FU)
@@ -1114,6 +1088,37 @@ module PaiCalc
       ((fu + FU_ROUND_UNIT - 1) / FU_ROUND_UNIT) * FU_ROUND_UNIT
     end
     private_class_method :calculate_regular_fu
+
+    def melds_fu(packed_melds, ron_opened_index)
+      fu = 0
+      index = 0
+      while index < MELD_GOAL
+        meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
+        meld_type = effective_meld_type(meld, index, ron_opened_index)
+        if (meld_type != PACKED_SEQUENCE_CLOSED) && (meld_type != PACKED_SEQUENCE_OPEN)
+          base = meld & PACKED_MELD_BASE_MASK
+          simple_fu =
+            case meld_type
+            when PACKED_TRIPLET_OPEN   then TRIPLET_OPEN_SIMPLE_FU
+            when PACKED_TRIPLET_CLOSED then TRIPLET_CLOSED_SIMPLE_FU
+            when PACKED_QUAD_OPEN      then QUAD_OPEN_SIMPLE_FU
+            when PACKED_QUAD_CLOSED    then QUAD_CLOSED_SIMPLE_FU
+            else 0
+            end
+          fu += (Hand::NON_SIMPLE_MASK & (1 << base)).zero? ? simple_fu : (simple_fu * NON_SIMPLE_FU_MULTIPLIER)
+        end
+        index += 1
+      end
+      fu
+    end
+    private_class_method :melds_fu
+
+    # A closed triplet completed by Ron counts as open for fu and concealed-triplet yaku.
+    def effective_meld_type(meld, index, ron_opened_index)
+      meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
+      ((index == ron_opened_index) && (meld_type == PACKED_TRIPLET_CLOSED)) ? PACKED_TRIPLET_OPEN : meld_type
+    end
+    private_class_method :effective_meld_type
 
     def pack_points(total_han, total_fu, yakuman_multiplier, scoring_context)
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
