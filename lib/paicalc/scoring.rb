@@ -465,37 +465,39 @@ module PaiCalc
 
       best_rank = floor_rank
       best_score = 0
-      best_head = NO_HEAD_FOUND
+      best_head_rank = NO_HEAD_FOUND
 
       rank = 0
       while rank < rank_limit
         if ((target_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= 2
-          pair_delta = 2 << (rank * COUNT_BITS)
-          remaining_m = subtract_pair_if_suit(manzu_counts, head_suit, MANZU_OFFSET, pair_delta)
-          remaining_p = subtract_pair_if_suit(pinzu_counts, head_suit, PINZU_OFFSET, pair_delta)
-          remaining_s = subtract_pair_if_suit(souzu_counts, head_suit, SOUZU_OFFSET, pair_delta)
-          remaining_z = subtract_pair_if_suit(honor_counts, head_suit, HONOR_OFFSET, pair_delta)
-
-          head = head_suit + rank
-          candidate_score = best_decomposition_for_head(
-            remaining_m, remaining_p, remaining_s, remaining_z,
-            head, base_melds, all_tiles_mask, scoring_context, false
+          candidate_score = evaluate_head_candidate(
+            manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+            head_suit, rank, base_melds, all_tiles_mask, scoring_context, false
           )
           candidate_rank = score_rank(candidate_score)
           if candidate_rank > best_rank
             best_rank = candidate_rank
             best_score = candidate_score
-            best_head = head
+            best_head_rank = rank
           end
         end
         rank += 1
       end
 
-      return 0 if best_head == NO_HEAD_FOUND
+      return 0 if best_head_rank == NO_HEAD_FOUND
       return best_score unless return_yaku
 
       # Recompute yaku bitmask once for ONLY the winning head (zero overhead on evaluate!)
-      pair_delta = 2 << ((best_head - head_suit) * COUNT_BITS)
+      evaluate_head_candidate(
+        manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+        head_suit, best_head_rank, base_melds, all_tiles_mask, scoring_context, true
+      )
+    end
+    private_class_method :evaluate_regular_hand
+
+    def evaluate_head_candidate(manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+                                head_suit, head_rank, base_melds, all_tiles_mask, scoring_context, return_yaku)
+      pair_delta = 2 << (head_rank * COUNT_BITS)
       remaining_m = subtract_pair_if_suit(manzu_counts, head_suit, MANZU_OFFSET, pair_delta)
       remaining_p = subtract_pair_if_suit(pinzu_counts, head_suit, PINZU_OFFSET, pair_delta)
       remaining_s = subtract_pair_if_suit(souzu_counts, head_suit, SOUZU_OFFSET, pair_delta)
@@ -503,10 +505,10 @@ module PaiCalc
 
       best_decomposition_for_head(
         remaining_m, remaining_p, remaining_s, remaining_z,
-        best_head, base_melds, all_tiles_mask, scoring_context, true
+        head_suit + head_rank, base_melds, all_tiles_mask, scoring_context, return_yaku
       )
     end
-    private_class_method :evaluate_regular_hand
+    private_class_method :evaluate_head_candidate
 
     def subtract_pair_if_suit(counts, head_suit, suit_offset, pair_delta)
       (head_suit == suit_offset) ? (counts - pair_delta) : counts
