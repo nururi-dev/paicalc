@@ -99,7 +99,7 @@ module PaiCalc
       souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
       honor_entry = z.zero? ? 0 : honor_lut[z & INDEX_MASK]
 
-      best = regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, MAX_MELDS - open_melds)
+      best = regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, MAX_MELDS - open_melds)
       skip_special_hands = (open_melds > 0) || (best == AGARI)
       return best if skip_special_hands
 
@@ -118,7 +118,7 @@ module PaiCalc
       suit_lut = LUT.suit_lut
       honor_lut = LUT.honor_lut
 
-      regular_from_lut(
+      regular_from_entries(
         m.zero? ? 0 : suit_lut[m & INDEX_MASK],
         p.zero? ? 0 : suit_lut[p & INDEX_MASK],
         s.zero? ? 0 : suit_lut[s & INDEX_MASK],
@@ -157,14 +157,112 @@ module PaiCalc
       convolve_entries(left_entry, right_entry, required_melds)
     end
 
-    # Computes regular shanten from pre-fetched LUT entries (0 represents an empty suit).
+    # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
+    # Empty suits are passed as 0 and skipped directly because an empty suit is an exact identity
+    # element for convolution across all SUIT_LUT and HONOR_LUT entries.
     def regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
-      regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
+      return min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry) - 1 if required_melds.zero?
+      return regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds) if souzu_entry.zero?
+
+      merged =
+        if honor_entry.zero?
+          manzu_entry
+        elsif manzu_entry.zero?
+          honor_entry
+        else
+          convolve_entries(honor_entry, manzu_entry, required_melds)
+        end
+
+      unless pinzu_entry.zero?
+        merged = merged.zero? ? pinzu_entry : convolve_entries(merged, pinzu_entry, required_melds)
+      end
+
+      if merged.zero?
+        ((souzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+      else
+        min_missing_for_final_entry(merged, souzu_entry, required_melds) - 1
+      end
     end
 
-    # Computes minimum missing tiles for combining a 3-suit merged entry with the final suit entry.
-    def min_missing_for_pair(merged_entry, final_entry, required_melds)
-      min_missing_for_final_entry(merged_entry, final_entry, required_melds)
+    # Final combination with the 4th suit: only the (required_melds, with head) lane is needed.
+    # Unpacks each lane inline instead of into 18 locals so YJIT keeps operands in registers.
+    def min_missing_for_final_entry(merged_entry, final_entry, required_melds)
+      case required_melds
+      when 4
+        best = (merged_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = (final_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+      when 3
+        best = (merged_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = (final_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
+      when 2
+        best = (merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = (final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
+      else # required_melds == 1
+        best = (merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
+        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
+        best = candidate if candidate < best
+        candidate = (final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
+      end
+
+      (candidate < best) ? candidate : best
     end
 
     # Reverses active lanes of a 50-bit packed entry so adding a candidate suit's forward lanes
@@ -272,34 +370,6 @@ module PaiCalc
       KOKUSHI_BASE_SHANTEN - non_simple_kinds - pair_bonus
     end
     private_class_method :kokushi_from_hand
-
-    # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
-    # Empty suits are passed as 0 and skipped directly because an empty suit is an exact identity
-    # element for convolution across all SUIT_LUT and HONOR_LUT entries.
-    def regular_from_lut(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
-      return min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry) - 1 if required_melds.zero?
-      return regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds) if souzu_entry.zero?
-
-      merged =
-        if honor_entry.zero?
-          manzu_entry
-        elsif manzu_entry.zero?
-          honor_entry
-        else
-          convolve_entries(honor_entry, manzu_entry, required_melds)
-        end
-
-      unless pinzu_entry.zero?
-        merged = merged.zero? ? pinzu_entry : convolve_entries(merged, pinzu_entry, required_melds)
-      end
-
-      if merged.zero?
-        ((souzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
-      else
-        min_missing_for_final_entry(merged, souzu_entry, required_melds) - 1
-      end
-    end
-    private_class_method :regular_from_lut
 
     def regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds)
       if pinzu_entry.zero?
@@ -443,87 +513,5 @@ module PaiCalc
       accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS)
     end
     private_class_method :convolve_entries
-
-    # Final combination with the 4th suit: only the (required_melds, with head) lane is needed.
-    # Unpacks each lane inline instead of into 18 locals so YJIT keeps operands in registers.
-    def min_missing_for_final_entry(merged_entry, final_entry, required_melds)
-      case required_melds
-      when 4
-        best = (merged_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = (final_entry >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
-      when 3
-        best = (merged_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = (final_entry >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK
-      when 2
-        best = (merged_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = (final_entry >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
-      else # required_melds == 1
-        best = (merged_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
-        candidate = ((merged_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
-                    ((final_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = ((merged_entry >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                    ((final_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK)
-        best = candidate if candidate < best
-        candidate = (final_entry >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
-      end
-
-      (candidate < best) ? candidate : best
-    end
-    private_class_method :min_missing_for_final_entry
   end
 end

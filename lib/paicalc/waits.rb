@@ -333,7 +333,7 @@ module PaiCalc
       elsif fourth_entry.zero?
         ((three_suits_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
       else
-        Shanten.min_missing_for_pair(three_suits_entry, fourth_entry, required_melds) - 1
+        Shanten.min_missing_for_final_entry(three_suits_entry, fourth_entry, required_melds) - 1
       end
     end
     private_class_method :regular_shanten_with_three
