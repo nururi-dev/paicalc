@@ -32,6 +32,7 @@ module PaiCalc
     INACTIVE_SHANTEN = 99
     SCAN_MODE_WAITS = :waits
     SCAN_MODE_UKEIRE = :ukeire
+    SCAN_MODE_DISCARD = :discard
 
     INDEX_MASK = Hand::INDEX_MASK
     TILE_DELTA = Hand::TILE_DELTA
@@ -83,7 +84,7 @@ module PaiCalc
     private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :EMPTY_HEAD_MISSING,
                      :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_KINDS_MASK, :CHIITOITSU_PAIRS_SHIFT,
                      :KOKUSHI_KINDS_MASK, :KOKUSHI_PAIRS_SHIFT, :INACTIVE_SHANTEN,
-                     :SCAN_MODE_WAITS, :SCAN_MODE_UKEIRE,
+                     :SCAN_MODE_WAITS, :SCAN_MODE_UKEIRE, :SCAN_MODE_DISCARD,
                      :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :MAX_COPIES,
                      :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :SUIT_RANK_COUNT, :HONOR_RANK_COUNT,
@@ -101,7 +102,7 @@ module PaiCalc
     def waits_mask(m, p, s, z, melds = 0)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
-      scan_add_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS)
+      scan_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI)
     end
 
     # Returns true iff the hand is genuinely tenpai (at least one waiting tile remains
@@ -116,7 +117,7 @@ module PaiCalc
     def ukeire_mask(m, p, s, z, melds = 0)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
-      scan_add_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_UKEIRE)
+      scan_tiles(m, p, s, z, meld_count, packed_melds, SCAN_MODE_UKEIRE, TENPAI)
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand after drawing, returns a 34-bit Fixnum
@@ -124,7 +125,7 @@ module PaiCalc
     def tenpai_discards_mask(m, p, s, z, melds = 0)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
-      return discards_for_target(m, p, s, z, meld_count, TENPAI) if packed_melds.zero?
+      return scan_tiles(m, p, s, z, meld_count, 0, SCAN_MODE_DISCARD, TENPAI) if packed_melds.zero?
 
       tenpai_discards_for_melds(m, p, s, z, meld_count, packed_melds)
     end
@@ -147,7 +148,7 @@ module PaiCalc
         return real_tenpai_discards unless real_tenpai_discards.zero?
       end
 
-      discards_for_target(m, p, s, z, meld_count, target_shanten)
+      scan_tiles(m, p, s, z, meld_count, 0, SCAN_MODE_DISCARD, target_shanten)
     end
 
     # Counts how many tile copies remain (out of 4 each) across all tile kinds in mask,
@@ -255,10 +256,11 @@ module PaiCalc
     end
     private_class_method :tile_exhausted_by_self?
 
-    # Shared engine for waits_mask (SCAN_MODE_WAITS) and ukeire_mask (SCAN_MODE_UKEIRE).
-    # Precomputes LUT entries and 3-suit partial convolutions once, then tests all 34 tiles via
-    # branchless reversed-lane SWAR threshold checks plus O(1) incremental chiitoitsu/kokushi.
-    def scan_add_tiles(m, p, s, z, meld_count, packed_melds, scan_mode)
+    # Shared engine for waits_mask (SCAN_MODE_WAITS), ukeire_mask (SCAN_MODE_UKEIRE), and
+    # discard queries (SCAN_MODE_DISCARD). Precomputes LUT entries, 3-suit partial convolutions,
+    # and base shanten once, then scans all 34 tiles via reversed-lane SWAR threshold checks
+    # plus O(1) incremental chiitoitsu/kokushi.
+    def scan_tiles(m, p, s, z, meld_count, packed_melds, scan_mode, target_shanten)
       suit_lut = LUT.suit_lut
       honor_lut = LUT.honor_lut
       required_melds = MAX_MELDS - meld_count
@@ -278,8 +280,6 @@ module PaiCalc
         base_regular = regular_shanten_with_three(without_manzu, manzu_entry, required_melds)
       end
 
-      return 0 if base_regular == AGARI
-
       current_shanten = base_regular
       base_chiitoitsu = INACTIVE_SHANTEN
       base_kokushi = INACTIVE_SHANTEN
@@ -292,16 +292,50 @@ module PaiCalc
         base_pairs = chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT
         base_chiitoitsu = Shanten.chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
         current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
-        return 0 if current_shanten == AGARI
 
         kokushi_packed = Shanten.kokushi_counts(m, p, s, honor_entry)
         kokushi_kinds = kokushi_packed & KOKUSHI_KINDS_MASK
         kokushi_pairs = kokushi_packed >> KOKUSHI_PAIRS_SHIFT
         base_kokushi = Shanten.kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
         current_shanten = base_kokushi if base_kokushi < current_shanten
-        return 0 if current_shanten == AGARI
       end
 
+      if scan_mode == SCAN_MODE_DISCARD
+        return 0 if current_shanten > target_shanten
+
+        # Guard against oversized (>14-tile) inputs where discarding 1 tile could stay below target_shanten.
+        if current_shanten < target_shanten
+          total_closed = Hand.suit_total(m) + Hand.suit_total(p) + Hand.suit_total(s) + Hand.suit_total(z)
+          standard_drawn_tiles = (required_melds * TILES_PER_MELD) + HEAD_TILES
+          return discards_exact_fallback(m, p, s, z, meld_count, target_shanten) if total_closed > standard_drawn_tiles
+        end
+
+        target_missing = target_shanten + 1
+        mask = 0
+        if base_regular <= target_shanten
+          mask |=
+            if required_melds.zero?
+              head_only_tiles_mask(
+                m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing, 0, SCAN_MODE_DISCARD
+              )
+            else
+              regular_tiles_mask(
+                m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
+                pinzu_honor, without_manzu, required_melds, target_missing, 0, SCAN_MODE_DISCARD
+              )
+            end
+        end
+
+        if base_chiitoitsu <= target_shanten
+          mask |= chiitoitsu_discard_mask(m, p, s, z, base_kinds, target_shanten - base_chiitoitsu)
+        end
+        if base_kokushi <= target_shanten
+          mask |= kokushi_discard_mask(m, p, s, z, kokushi_pairs, target_shanten - base_kokushi)
+        end
+        return mask
+      end
+
+      return 0 if current_shanten == AGARI
       return 0 if (scan_mode == SCAN_MODE_WAITS) && (current_shanten != TENPAI)
 
       target_shanten = current_shanten - 1
@@ -312,13 +346,14 @@ module PaiCalc
       if base_regular == current_shanten
         mask |=
           if required_melds.zero?
-            head_only_add_mask(
-              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing, exhausted_mask
+            head_only_tiles_mask(
+              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
+              target_missing, exhausted_mask, scan_mode
             )
           else
-            regular_add_mask(
+            regular_tiles_mask(
               m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-              pinzu_honor, without_manzu, required_melds, target_missing, exhausted_mask
+              pinzu_honor, without_manzu, required_melds, target_missing, exhausted_mask, scan_mode
             )
           end
       end
@@ -328,7 +363,7 @@ module PaiCalc
       mask &= ~exhausted_mask unless exhausted_mask.zero?
       mask
     end
-    private_class_method :scan_add_tiles
+    private_class_method :scan_tiles
 
     def regular_shanten_with_three(three_suits_entry, fourth_entry, required_melds)
       if three_suits_entry.zero?
@@ -343,13 +378,19 @@ module PaiCalc
     end
     private_class_method :regular_shanten_with_three
 
-    def regular_add_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-                         pinzu_honor, without_manzu, required_melds, target_missing, exhausted_mask)
-      skip_empty_suit = target_missing.zero?
+    def regular_tiles_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
+                           pinzu_honor, without_manzu, required_melds, target_missing, exhausted_mask, scan_mode)
+      discard_mode = (scan_mode == SCAN_MODE_DISCARD)
+      skip_empty_suit = discard_mode || target_missing.zero?
       mask = 0
 
       unless skip_empty_suit && m.zero?
-        mask |= scan_suit_regular_add(m, MANZU_OFFSET, without_manzu, required_melds, target_missing, exhausted_mask)
+        mask |=
+          if discard_mode
+            scan_suit_regular_discard(m, MANZU_OFFSET, without_manzu, required_melds, target_missing)
+          else
+            scan_suit_regular_add(m, MANZU_OFFSET, without_manzu, required_melds, target_missing, exhausted_mask)
+          end
       end
 
       scan_pinzu = !(skip_empty_suit && p.zero?)
@@ -358,22 +399,37 @@ module PaiCalc
         manzu_souzu = Shanten.combine_entries(manzu_entry, souzu_entry, required_melds)
         if scan_pinzu
           without_pinzu = Shanten.combine_entries(manzu_souzu, honor_entry, required_melds)
-          mask |= scan_suit_regular_add(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing, exhausted_mask)
+          mask |=
+            if discard_mode
+              scan_suit_regular_discard(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing)
+            else
+              scan_suit_regular_add(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing, exhausted_mask)
+            end
         end
         if scan_honor
           without_honor = Shanten.combine_entries(manzu_souzu, pinzu_entry, required_melds)
-          mask |= scan_suit_regular_add(z, HONOR_OFFSET, without_honor, required_melds, target_missing, exhausted_mask)
+          mask |=
+            if discard_mode
+              scan_suit_regular_discard(z, HONOR_OFFSET, without_honor, required_melds, target_missing)
+            else
+              scan_suit_regular_add(z, HONOR_OFFSET, without_honor, required_melds, target_missing, exhausted_mask)
+            end
         end
       end
 
       unless skip_empty_suit && s.zero?
         without_souzu = Shanten.combine_entries(pinzu_honor, manzu_entry, required_melds)
-        mask |= scan_suit_regular_add(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing, exhausted_mask)
+        mask |=
+          if discard_mode
+            scan_suit_regular_discard(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing)
+          else
+            scan_suit_regular_add(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing, exhausted_mask)
+          end
       end
 
       mask
     end
-    private_class_method :regular_add_mask
+    private_class_method :regular_tiles_mask
 
     def scan_suit_regular_add(suit_value, suit_offset, without_suit, required_melds, target_missing, exhausted_mask)
       honor_suit = (suit_offset == HONOR_OFFSET)
@@ -420,9 +476,10 @@ module PaiCalc
     end
     private_class_method :scan_suit_regular_add
 
-    def head_only_add_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-                           target_missing, exhausted_mask)
-      skip_empty_suit = target_missing.zero?
+    def head_only_tiles_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
+                             target_missing, exhausted_mask, scan_mode)
+      discard_mode = (scan_mode == SCAN_MODE_DISCARD)
+      skip_empty_suit = discard_mode || target_missing.zero?
       manzu_head_missing = head_missing_for_entry(manzu_entry)
       pinzu_head_missing = head_missing_for_entry(pinzu_entry)
       souzu_head_missing = head_missing_for_entry(souzu_entry)
@@ -431,23 +488,32 @@ module PaiCalc
       mask = 0
       unless skip_empty_suit && m.zero?
         other_min = min_three(pinzu_head_missing, souzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_add(m, MANZU_OFFSET, other_min, target_missing, exhausted_mask)
+        mask |= scan_suit_head_only(m, MANZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
       end
       unless skip_empty_suit && p.zero?
         other_min = min_three(manzu_head_missing, souzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_add(p, PINZU_OFFSET, other_min, target_missing, exhausted_mask)
+        mask |= scan_suit_head_only(p, PINZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
       end
       unless skip_empty_suit && s.zero?
         other_min = min_three(manzu_head_missing, pinzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_add(s, SOUZU_OFFSET, other_min, target_missing, exhausted_mask)
+        mask |= scan_suit_head_only(s, SOUZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
       end
       unless skip_empty_suit && z.zero?
         other_min = min_three(manzu_head_missing, pinzu_head_missing, souzu_head_missing)
-        mask |= scan_suit_head_only_add(z, HONOR_OFFSET, other_min, target_missing, exhausted_mask)
+        mask |= scan_suit_head_only(z, HONOR_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
       end
       mask
     end
-    private_class_method :head_only_add_mask
+    private_class_method :head_only_tiles_mask
+
+    def scan_suit_head_only(suit_value, suit_offset, other_min, target_missing, exhausted_mask, discard_mode)
+      if discard_mode
+        scan_suit_head_only_discard(suit_value, suit_offset, other_min, target_missing)
+      else
+        scan_suit_head_only_add(suit_value, suit_offset, other_min, target_missing, exhausted_mask)
+      end
+    end
+    private_class_method :scan_suit_head_only
 
     def scan_suit_head_only_add(suit_value, suit_offset, other_min, target_missing, exhausted_mask)
       honor_suit = (suit_offset == HONOR_OFFSET)
@@ -534,7 +600,7 @@ module PaiCalc
     private_class_method :kokushi_add_mask
 
     def tenpai_discards_for_melds(m, p, s, z, meld_count, packed_melds)
-      candidate_discards = discards_for_target(m, p, s, z, meld_count, TENPAI)
+      candidate_discards = scan_tiles(m, p, s, z, meld_count, 0, SCAN_MODE_DISCARD, TENPAI)
       return 0 if candidate_discards.zero?
 
       mask = 0
@@ -544,19 +610,19 @@ module PaiCalc
 
         manzu_bit = 1 << (MANZU_OFFSET + rank)
         if ((candidate_discards & manzu_bit) != 0) &&
-           !scan_add_tiles(m - delta, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
+           !scan_tiles(m - delta, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI).zero?
           mask |= manzu_bit
         end
 
         pinzu_bit = 1 << (PINZU_OFFSET + rank)
         if ((candidate_discards & pinzu_bit) != 0) &&
-           !scan_add_tiles(m, p - delta, s, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
+           !scan_tiles(m, p - delta, s, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI).zero?
           mask |= pinzu_bit
         end
 
         souzu_bit = 1 << (SOUZU_OFFSET + rank)
         if ((candidate_discards & souzu_bit) != 0) &&
-           !scan_add_tiles(m, p, s - delta, z, meld_count, packed_melds, SCAN_MODE_WAITS).zero?
+           !scan_tiles(m, p, s - delta, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI).zero?
           mask |= souzu_bit
         end
 
@@ -567,7 +633,7 @@ module PaiCalc
       while rank < HONOR_RANK_COUNT
         honor_bit = 1 << (HONOR_OFFSET + rank)
         if ((candidate_discards & honor_bit) != 0) &&
-           !scan_add_tiles(m, p, s, z - TILE_DELTA[rank], meld_count, packed_melds, SCAN_MODE_WAITS).zero?
+           !scan_tiles(m, p, s, z - TILE_DELTA[rank], meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI).zero?
           mask |= honor_bit
         end
         rank += 1
@@ -576,80 +642,6 @@ module PaiCalc
       mask
     end
     private_class_method :tenpai_discards_for_melds
-
-    def discards_for_target(m, p, s, z, meld_count, target_shanten)
-      suit_lut = LUT.suit_lut
-      honor_lut = LUT.honor_lut
-      required_melds = MAX_MELDS - meld_count
-
-      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
-      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
-      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
-      honor_entry = z.zero? ? 0 : honor_lut[z & INDEX_MASK]
-
-      pinzu_honor = 0
-      without_manzu = 0
-      if required_melds.zero?
-        base_regular = Shanten.regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, 0)
-      else
-        pinzu_honor = Shanten.combine_entries(pinzu_entry, honor_entry, required_melds)
-        without_manzu = Shanten.combine_entries(pinzu_honor, souzu_entry, required_melds)
-        base_regular = regular_shanten_with_three(without_manzu, manzu_entry, required_melds)
-      end
-
-      current_shanten = base_regular
-      base_chiitoitsu = INACTIVE_SHANTEN
-      base_kokushi = INACTIVE_SHANTEN
-      base_kinds = 0
-      kokushi_pairs = 0
-
-      if meld_count.zero?
-        chiitoitsu_packed = Shanten.chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
-        base_kinds = chiitoitsu_packed & CHIITOITSU_KINDS_MASK
-        base_pairs = chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT
-        base_chiitoitsu = Shanten.chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
-        current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
-
-        kokushi_packed = Shanten.kokushi_counts(m, p, s, honor_entry)
-        kokushi_kinds = kokushi_packed & KOKUSHI_KINDS_MASK
-        kokushi_pairs = kokushi_packed >> KOKUSHI_PAIRS_SHIFT
-        base_kokushi = Shanten.kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
-        current_shanten = base_kokushi if base_kokushi < current_shanten
-      end
-
-      return 0 if current_shanten > target_shanten
-
-      # Guard against oversized (>14-tile) inputs where discarding 1 tile could stay below target_shanten.
-      if current_shanten < target_shanten
-        total_closed = Hand.suit_total(m) + Hand.suit_total(p) + Hand.suit_total(s) + Hand.suit_total(z)
-        standard_drawn_tiles = (required_melds * TILES_PER_MELD) + HEAD_TILES
-        return discards_exact_fallback(m, p, s, z, meld_count, target_shanten) if total_closed > standard_drawn_tiles
-      end
-
-      target_missing = target_shanten + 1
-      mask = 0
-      if base_regular <= target_shanten
-        mask |=
-          if required_melds.zero?
-            head_only_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing)
-          else
-            regular_discard_mask(
-              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-              pinzu_honor, without_manzu, required_melds, target_missing
-            )
-          end
-      end
-
-      if base_chiitoitsu <= target_shanten
-        mask |= chiitoitsu_discard_mask(m, p, s, z, base_kinds, target_shanten - base_chiitoitsu)
-      end
-      if base_kokushi <= target_shanten
-        mask |= kokushi_discard_mask(m, p, s, z, kokushi_pairs, target_shanten - base_kokushi)
-      end
-
-      mask
-    end
-    private_class_method :discards_for_target
 
     def discards_exact_fallback(m, p, s, z, meld_count, target_shanten)
       mask = 0
@@ -686,32 +678,6 @@ module PaiCalc
       mask
     end
     private_class_method :discards_exact_fallback
-
-    def regular_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry,
-                             pinzu_honor, without_manzu, required_melds, target_missing)
-      mask = 0
-      mask |= scan_suit_regular_discard(m, MANZU_OFFSET, without_manzu, required_melds, target_missing) unless m.zero?
-
-      if !p.zero? || !z.zero?
-        manzu_souzu = Shanten.combine_entries(manzu_entry, souzu_entry, required_melds)
-        unless p.zero?
-          without_pinzu = Shanten.combine_entries(manzu_souzu, honor_entry, required_melds)
-          mask |= scan_suit_regular_discard(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing)
-        end
-        unless z.zero?
-          without_honor = Shanten.combine_entries(manzu_souzu, pinzu_entry, required_melds)
-          mask |= scan_suit_regular_discard(z, HONOR_OFFSET, without_honor, required_melds, target_missing)
-        end
-      end
-
-      unless s.zero?
-        without_souzu = Shanten.combine_entries(pinzu_honor, manzu_entry, required_melds)
-        mask |= scan_suit_regular_discard(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing)
-      end
-
-      mask
-    end
-    private_class_method :regular_discard_mask
 
     def scan_suit_regular_discard(suit_value, suit_offset, without_suit, required_melds, target_missing)
       honor_suit = (suit_offset == HONOR_OFFSET)
@@ -753,33 +719,6 @@ module PaiCalc
       mask
     end
     private_class_method :scan_suit_regular_discard
-
-    def head_only_discard_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, honor_entry, target_missing)
-      manzu_head_missing = head_missing_for_entry(manzu_entry)
-      pinzu_head_missing = head_missing_for_entry(pinzu_entry)
-      souzu_head_missing = head_missing_for_entry(souzu_entry)
-      honor_head_missing = head_missing_for_entry(honor_entry)
-
-      mask = 0
-      unless m.zero?
-        other_min = min_three(pinzu_head_missing, souzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_discard(m, MANZU_OFFSET, other_min, target_missing)
-      end
-      unless p.zero?
-        other_min = min_three(manzu_head_missing, souzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_discard(p, PINZU_OFFSET, other_min, target_missing)
-      end
-      unless s.zero?
-        other_min = min_three(manzu_head_missing, pinzu_head_missing, honor_head_missing)
-        mask |= scan_suit_head_only_discard(s, SOUZU_OFFSET, other_min, target_missing)
-      end
-      unless z.zero?
-        other_min = min_three(manzu_head_missing, pinzu_head_missing, souzu_head_missing)
-        mask |= scan_suit_head_only_discard(z, HONOR_OFFSET, other_min, target_missing)
-      end
-      mask
-    end
-    private_class_method :head_only_discard_mask
 
     def scan_suit_head_only_discard(suit_value, suit_offset, other_min, target_missing)
       honor_suit = (suit_offset == HONOR_OFFSET)
