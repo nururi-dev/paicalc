@@ -157,6 +157,11 @@ module PaiCalc
       convolve_entries(left_entry, right_entry, required_melds)
     end
 
+    # Extracts the regular shanten directly from a single non-empty LUT entry.
+    def single_suit_shanten(entry, required_melds)
+      ((entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+    end
+
     # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
     # Empty suits are passed as 0 and skipped directly because an empty suit is an exact identity
     # element for convolution across all SUIT_LUT and HONOR_LUT entries.
@@ -178,7 +183,7 @@ module PaiCalc
       end
 
       if merged.zero?
-        ((souzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        single_suit_shanten(souzu_entry, required_melds)
       else
         min_missing_for_final_entry(merged, souzu_entry, required_melds) - 1
       end
@@ -376,11 +381,9 @@ module PaiCalc
         if honor_entry.zero?
           return (required_melds * TILES_PER_MELD) + EMPTY_HEAD_MISSING - 1 if manzu_entry.zero?
 
-          return ((manzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+          return single_suit_shanten(manzu_entry, required_melds)
         end
-        if manzu_entry.zero?
-          return ((honor_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
-        end
+        return single_suit_shanten(honor_entry, required_melds) if manzu_entry.zero?
 
         return min_missing_for_final_entry(honor_entry, manzu_entry, required_melds) - 1
       end
@@ -395,7 +398,7 @@ module PaiCalc
         end
 
       if merged.zero?
-        ((pinzu_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        single_suit_shanten(pinzu_entry, required_melds)
       else
         min_missing_for_final_entry(merged, pinzu_entry, required_melds) - 1
       end

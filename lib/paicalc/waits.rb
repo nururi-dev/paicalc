@@ -329,9 +329,9 @@ module PaiCalc
       if three_suits_entry.zero?
         return (required_melds * TILES_PER_MELD) + EMPTY_HEAD_MISSING - 1 if fourth_entry.zero?
 
-        ((fourth_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        Shanten.single_suit_shanten(fourth_entry, required_melds)
       elsif fourth_entry.zero?
-        ((three_suits_entry >> (WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS))) & LANE_MASK) - 1
+        Shanten.single_suit_shanten(three_suits_entry, required_melds)
       else
         Shanten.min_missing_for_final_entry(three_suits_entry, fourth_entry, required_melds) - 1
       end
