@@ -619,8 +619,8 @@ module PaiCalc
       while rank < HONOR_RANK_COUNT
         copies = (honor_counts >> (rank * COUNT_BITS)) & COUNT_MASK
         if copies == 3
-          meld = (HONOR_OFFSET + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
-          packed |= (meld << (offset * PACKED_MELD_BITS))
+          triplet_meld = (HONOR_OFFSET + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
+          packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
         elsif !copies.zero?
           return DECOMPOSITION_INVALID
@@ -650,45 +650,50 @@ module PaiCalc
 
       remaining_counts = suit_counts
       rank = 0
-      while rank < SUIT_RANK_COUNT
+      while rank <= SEQUENCE_MAX_START_RANK
         copies = (remaining_counts >> (rank * COUNT_BITS)) & COUNT_MASK
-        take_triplet = (rank <= SEQUENCE_MAX_START_RANK) && ((triplet_choices & (1 << rank)) != 0)
 
-        if take_triplet
+        if (triplet_choices & (1 << rank)) != 0
           return DECOMPOSITION_INVALID if copies < 3
 
-          meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
-          packed |= (meld << (offset * PACKED_MELD_BITS))
+          triplet_meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
+          packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
           copies -= 3
         end
 
         if copies > 0
-          if rank > SEQUENCE_MAX_START_RANK
-            return DECOMPOSITION_INVALID unless copies == 3
+          next_shift = (rank + 1) * COUNT_BITS
+          next2_shift = (rank + 2) * COUNT_BITS
+          next_copies = (remaining_counts >> next_shift) & COUNT_MASK
+          next2_copies = (remaining_counts >> next2_shift) & COUNT_MASK
+          return DECOMPOSITION_INVALID if (next_copies < copies) || (next2_copies < copies)
 
-            meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
-            packed |= (meld << (offset * PACKED_MELD_BITS))
+          remaining_counts -= (copies << next_shift) + (copies << next2_shift)
+          sequence_meld = (suit_offset + rank) | (PACKED_SEQUENCE_CLOSED << PACKED_MELD_TYPE_SHIFT)
+          remaining_sequences = copies
+          while remaining_sequences > 0
+            packed |= (sequence_meld << (offset * PACKED_MELD_BITS))
             offset += 1
-          else
-            next_copies = (remaining_counts >> ((rank + 1) * COUNT_BITS)) & COUNT_MASK
-            next2_copies = (remaining_counts >> ((rank + 2) * COUNT_BITS)) & COUNT_MASK
-            insufficient_followers = (next_copies < copies) || (next2_copies < copies)
-            return DECOMPOSITION_INVALID if insufficient_followers
-
-            remaining_counts -= (copies << ((rank + 1) * COUNT_BITS)) + (copies << ((rank + 2) * COUNT_BITS))
-            sequence_meld = (suit_offset + rank) | (PACKED_SEQUENCE_CLOSED << PACKED_MELD_TYPE_SHIFT)
-            count = 0
-            while count < copies
-              packed |= (sequence_meld << (offset * PACKED_MELD_BITS))
-              offset += 1
-              count += 1
-            end
+            remaining_sequences -= 1
           end
         end
 
         rank += 1
       end
+
+      while rank < SUIT_RANK_COUNT
+        copies = (remaining_counts >> (rank * COUNT_BITS)) & COUNT_MASK
+        if copies == 3
+          triplet_meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
+          packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
+          offset += 1
+        elsif !copies.zero?
+          return DECOMPOSITION_INVALID
+        end
+        rank += 1
+      end
+
       (offset << DECOMPOSITION_COUNT_SHIFT) | packed
     end
     private_class_method :decompose_number_suit
