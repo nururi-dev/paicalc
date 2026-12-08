@@ -85,6 +85,7 @@ module PaiCalc
     @suit_lut = nil
     @honor_lut = nil
     @loaded_from_cache = false
+    @build_mutex = Mutex.new
 
     class << self
       def suit_lut
@@ -111,21 +112,29 @@ module PaiCalc
       def build!(cache: true, cache_dir: nil)
         return if built?
 
-        use_cache = cache && !cache_disabled_by_env?
-        path = use_cache ? cache_path(cache_dir: cache_dir) : nil
-        return if path && load_from_cache(path)
+        @build_mutex.synchronize do
+          return if built?
 
-        @suit_lut = build_suit_table
-        @honor_lut = build_honor_table
-        @loaded_from_cache = false
-        save_to_cache(path) if path
-        nil
+          use_cache = cache && !cache_disabled_by_env?
+          path = use_cache ? cache_path(cache_dir: cache_dir) : nil
+          return if path && load_from_cache(path)
+
+          suit_table = build_suit_table
+          honor_table = build_honor_table
+          @suit_lut = suit_table
+          @honor_lut = honor_table
+          @loaded_from_cache = false
+          save_to_cache(path) if path
+          nil
+        end
       end
 
       def reset!
-        @suit_lut = nil
-        @honor_lut = nil
-        @loaded_from_cache = false
+        @build_mutex.synchronize do
+          @suit_lut = nil
+          @honor_lut = nil
+          @loaded_from_cache = false
+        end
       end
 
       private
@@ -149,7 +158,13 @@ module PaiCalc
       end
 
       def source_digest
-        @source_digest ||= Digest::SHA256.hexdigest(File.binread(__FILE__))[0, CACHE_DIGEST_LENGTH]
+        return @source_digest if @source_digest
+
+        digest = Digest::SHA256.new
+        digest.update(PaiCalc::VERSION)
+        digest.update("\0")
+        digest.update(File.binread(__FILE__))
+        @source_digest = digest.hexdigest[0, CACHE_DIGEST_LENGTH]
       end
 
       def load_from_cache(path)
@@ -159,8 +174,10 @@ module PaiCalc
         valid_cache = (raw.bytesize == EXPECTED_CACHE_BYTES) && (raw.byteslice(0, CACHE_HEADER_BYTES) == CACHE_MAGIC)
         return false unless valid_cache
 
-        @suit_lut = raw.unpack("Q<#{SUIT_SIZE}", offset: CACHE_HEADER_BYTES).freeze
-        @honor_lut = raw.unpack("Q<#{HONOR_SIZE}", offset: HONOR_CACHE_OFFSET).freeze
+        suit_table = raw.unpack("Q<#{SUIT_SIZE}", offset: CACHE_HEADER_BYTES).freeze
+        honor_table = raw.unpack("Q<#{HONOR_SIZE}", offset: HONOR_CACHE_OFFSET).freeze
+        @suit_lut = suit_table
+        @honor_lut = honor_table
         @loaded_from_cache = true
         true
       rescue SystemCallError, IOError

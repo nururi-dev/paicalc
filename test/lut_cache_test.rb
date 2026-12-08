@@ -63,4 +63,34 @@ class LutCacheTest < Minitest::Test
   ensure
     PaiCalc.boot!
   end
+
+  def test_concurrent_build_is_thread_safe
+    Dir.mktmpdir("paicalc_lut_concurrent") do |cache_dir|
+      # Prime cache once, then race multiple threads against warm load
+      LUT.reset!
+      LUT.build!(cache: true, cache_dir: cache_dir)
+      expected_suit = LUT.suit_lut
+      expected_honor = LUT.honor_lut
+
+      LUT.reset!
+      threads =
+        Array.new(4) do
+          Thread.new do
+            LUT.build!(cache: true, cache_dir: cache_dir)
+            [LUT.suit_lut, LUT.honor_lut]
+          end
+        end
+
+      results = threads.map(&:value)
+      assert LUT.built?
+      results.each do |suit, honor|
+        assert_same results.first[0], suit
+        assert_same results.first[1], honor
+        assert_equal expected_suit, suit
+        assert_equal expected_honor, honor
+      end
+    end
+  ensure
+    PaiCalc.boot!
+  end
 end
