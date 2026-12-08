@@ -131,6 +131,8 @@ paicalc --version
 
 Sincere thanks to all of these authors and the broader Mahjong programming community for openly sharing their insights.
 
+Special thanks as well to the **YJIT** and **ZJIT** compiler teams and the wider **Ruby community**—achieving multi-million ops/sec throughput with zero heap allocations in 100% Pure Ruby would not be possible without their continuous work on Ruby's runtime and next-generation JIT compilers.
+
 ## Development
 
 ```bash
