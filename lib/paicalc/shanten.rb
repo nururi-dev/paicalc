@@ -455,82 +455,90 @@ module PaiCalc
       wins = difference & ALL_LANES_GUARD_BIT
       accumulated = left_lanes ^ ((left_lanes ^ right_lanes) & (wins - (wins >> LANE_VALUE_BITS)))
 
-      # Part 1: left.{A,B}[k - j] + right.A[j] across both halves simultaneously.
+      accumulated = convolve_both_halves(accumulated, left_lanes, right_lanes, required_melds)
+      accumulated_no_head = accumulated & FIVE_LANES_MASK
+      accumulated_with_head = convolve_with_head_lanes(
+        accumulated >> FIVE_LANES_BITS,
+        left_lanes & FIVE_LANES_MASK,
+        right_lanes,
+        required_melds
+      )
+
+      accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS)
+    end
+    private_class_method :convolve_entries
+
+    # Part 1: left.{A,B}[k - j] + right.A[j] across both halves simultaneously.
+    def convolve_both_halves(accumulated, left_lanes, right_lanes, required_melds)
       right_no_head = (right_lanes >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK
       candidate = ((left_lanes & SHIFT1_KEEP_MASK) << NO_HEAD_MELDS_1_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_1)
       difference = (accumulated | TEN_LANES_GUARD_FROM_1) - candidate
       wins = difference & TEN_LANES_GUARD_FROM_1
       accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated if required_melds < 2
 
-      if required_melds >= 2
-        right_no_head = (right_lanes >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK
-        candidate = ((left_lanes & SHIFT2_KEEP_MASK) << NO_HEAD_MELDS_2_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_2)
-        difference = (accumulated | TEN_LANES_GUARD_FROM_2) - candidate
-        wins = difference & TEN_LANES_GUARD_FROM_2
-        accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      right_no_head = (right_lanes >> NO_HEAD_MELDS_2_SHIFT) & LANE_MASK
+      candidate = ((left_lanes & SHIFT2_KEEP_MASK) << NO_HEAD_MELDS_2_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_2)
+      difference = (accumulated | TEN_LANES_GUARD_FROM_2) - candidate
+      wins = difference & TEN_LANES_GUARD_FROM_2
+      accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated if required_melds < 3
 
-        if required_melds >= 3
-          right_no_head = (right_lanes >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK
-          candidate =
-            ((left_lanes & SHIFT3_KEEP_MASK) << NO_HEAD_MELDS_3_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_3)
-          difference = (accumulated | TEN_LANES_GUARD_FROM_3) - candidate
-          wins = difference & TEN_LANES_GUARD_FROM_3
-          accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      right_no_head = (right_lanes >> NO_HEAD_MELDS_3_SHIFT) & LANE_MASK
+      candidate = ((left_lanes & SHIFT3_KEEP_MASK) << NO_HEAD_MELDS_3_SHIFT) + (right_no_head * TEN_LANES_ONES_FROM_3)
+      difference = (accumulated | TEN_LANES_GUARD_FROM_3) - candidate
+      wins = difference & TEN_LANES_GUARD_FROM_3
+      accumulated ^= (accumulated ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated if required_melds < 4
 
-          if required_melds >= 4
-            # j = 4 only needs B[4] = left.B[0] + right.A[4] (A[4] = 0 + right.A[4] is already in accumulated).
-            candidate_b4 = ((left_lanes >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
-                           ((right_lanes >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK)
-            current_b4 = (accumulated >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
-            if candidate_b4 < current_b4
-              accumulated = (accumulated & WITH_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << WITH_HEAD_MELDS_4_SHIFT)
-            end
-          end
-        end
+      # j = 4 only needs B[4] = left.B[0] + right.A[4] (A[4] = 0 + right.A[4] is already in accumulated).
+      candidate_b4 = ((left_lanes >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) +
+                     ((right_lanes >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK)
+      current_b4 = (accumulated >> WITH_HEAD_MELDS_4_SHIFT) & LANE_MASK
+      if candidate_b4 < current_b4
+        accumulated = (accumulated & WITH_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << WITH_HEAD_MELDS_4_SHIFT)
       end
 
-      # Part 2: left.A[k - j] + right.B[j] into the upper 5 (with-head) lanes.
-      accumulated_no_head = accumulated & FIVE_LANES_MASK
-      accumulated_with_head = accumulated >> FIVE_LANES_BITS
-      left_no_head = left_lanes & FIVE_LANES_MASK
+      accumulated
+    end
+    private_class_method :convolve_both_halves
 
+    # Part 2: left.A[k - j] + right.B[j] into the upper 5 (with-head) lanes.
+    def convolve_with_head_lanes(accumulated_with_head, left_no_head, right_lanes, required_melds)
       right_with_head = (right_lanes >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
       candidate = left_no_head + (right_with_head * FIVE_LANES_ONES_FROM_0)
       difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_0) - candidate
       wins = difference & FIVE_LANES_GUARD_FROM_0
       accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated_with_head if required_melds < 2
 
-      if required_melds >= 2
-        right_with_head = (right_lanes >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
-        candidate = ((left_no_head << NO_HEAD_MELDS_1_SHIFT) & FIVE_LANES_MASK) +
-                    (right_with_head * FIVE_LANES_ONES_FROM_1)
-        difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_1) - candidate
-        wins = difference & FIVE_LANES_GUARD_FROM_1
-        accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      right_with_head = (right_lanes >> WITH_HEAD_MELDS_1_SHIFT) & LANE_MASK
+      candidate = ((left_no_head << NO_HEAD_MELDS_1_SHIFT) & FIVE_LANES_MASK) +
+                  (right_with_head * FIVE_LANES_ONES_FROM_1)
+      difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_1) - candidate
+      wins = difference & FIVE_LANES_GUARD_FROM_1
+      accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated_with_head if required_melds < 3
 
-        if required_melds >= 3
-          right_with_head = (right_lanes >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
-          candidate = ((left_no_head << NO_HEAD_MELDS_2_SHIFT) & FIVE_LANES_MASK) +
-                      (right_with_head * FIVE_LANES_ONES_FROM_2)
-          difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_2) - candidate
-          wins = difference & FIVE_LANES_GUARD_FROM_2
-          accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      right_with_head = (right_lanes >> WITH_HEAD_MELDS_2_SHIFT) & LANE_MASK
+      candidate = ((left_no_head << NO_HEAD_MELDS_2_SHIFT) & FIVE_LANES_MASK) +
+                  (right_with_head * FIVE_LANES_ONES_FROM_2)
+      difference = (accumulated_with_head | FIVE_LANES_GUARD_FROM_2) - candidate
+      wins = difference & FIVE_LANES_GUARD_FROM_2
+      accumulated_with_head ^= (accumulated_with_head ^ candidate) & (wins - (wins >> LANE_VALUE_BITS))
+      return accumulated_with_head if required_melds < 4
 
-          if required_melds >= 4
-            # j = 3 only needs B[4] = left.A[1] + right.B[3] (B[3] = 0 + right.B[3] is already in accumulated).
-            candidate_b4 = ((left_no_head >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
-                           ((right_lanes >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK)
-            current_b4 = (accumulated_with_head >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK
-            if candidate_b4 < current_b4
-              accumulated_with_head =
-                (accumulated_with_head & NO_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << NO_HEAD_MELDS_4_SHIFT)
-            end
-          end
-        end
+      # j = 3 only needs B[4] = left.A[1] + right.B[3] (B[3] = 0 + right.B[3] is already in accumulated).
+      candidate_b4 = ((left_no_head >> NO_HEAD_MELDS_1_SHIFT) & LANE_MASK) +
+                     ((right_lanes >> WITH_HEAD_MELDS_3_SHIFT) & LANE_MASK)
+      current_b4 = (accumulated_with_head >> NO_HEAD_MELDS_4_SHIFT) & LANE_MASK
+      if candidate_b4 < current_b4
+        accumulated_with_head =
+          (accumulated_with_head & NO_HEAD_MELDS_4_CLEAR_MASK) | (candidate_b4 << NO_HEAD_MELDS_4_SHIFT)
       end
 
-      accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS)
+      accumulated_with_head
     end
-    private_class_method :convolve_entries
+    private_class_method :convolve_with_head_lanes
   end
 end
