@@ -12,6 +12,8 @@ module PaiCalc
     TILES_PER_MELD = Hand::TILES_PER_MELD
     CLOSED_HAND_TENPAI_MOD = 1
     CLOSED_HAND_DISCARD_MOD = 2
+    STDIN_LINE_PADDING_BYTES = 16 # Leading/trailing whitespace + CRLF margin around MPSZ input
+    MAX_STDIN_LINE_BYTES = Hand::MAX_MPSZ_BYTES + STDIN_LINE_PADDING_BYTES
     MILLISECOND_THRESHOLD_SECONDS = 0.001
     SECOND_THRESHOLD_SECONDS = 1.0
     MILLISECONDS_PER_SECOND = 1_000.0
@@ -31,7 +33,7 @@ module PaiCalc
         boot_label = index.zero? ? "#{format_duration(boot_elapsed)}/#{boot_source}" : "in-memory"
         inspect_hand(mpsz, options[:open_melds], boot_label)
       end
-    rescue OptionParser::ParseError, ArgumentError => e
+    rescue OptionParser::ParseError, ArgumentError, EncodingError => e
       warn "Error: #{e.message}"
       exit 1
     end
@@ -73,7 +75,16 @@ module PaiCalc
       return argv unless argv.empty?
       return [] if $stdin.tty?
 
-      $stdin.each_line.map(&:strip).reject(&:empty?)
+      hands = []
+      while (line = $stdin.gets("\n", MAX_STDIN_LINE_BYTES))
+        if (line.bytesize >= MAX_STDIN_LINE_BYTES) && !line.end_with?("\n")
+          fail ArgumentError, "Input line exceeds maximum length (#{MAX_STDIN_LINE_BYTES} bytes)"
+        end
+
+        stripped = line.strip
+        hands << stripped unless stripped.empty?
+      end
+      hands
     end
     private_class_method :collect_hands
 
