@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "rake"
+require "bundler/gem_tasks"
 
 desc "Run the full Minitest suite with warnings enabled"
 task :test do

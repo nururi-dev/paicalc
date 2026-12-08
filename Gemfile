@@ -2,6 +2,10 @@
 
 source "https://rubygems.org"
 
-group :development do
+gemspec
+
+group :development, :test do
+  gem "minitest"
+  gem "rake"
   gem "rubocop", require: false
 end
