@@ -37,11 +37,16 @@ ruby --yjit -Ilib bench/benchmark.rb
 
 ## Installation
 
-Currently distributed via GitHub while the package name and public API are being finalized:
+Add `paicalc` to your `Gemfile`:
 
 ```ruby
-# Gemfile
-gem "paicalc", github: "nururi-dev/paicalc"
+gem "paicalc"
+```
+
+Or install it directly:
+
+```bash
+gem install paicalc
 ```
 
 ## Quick Start
@@ -88,9 +93,10 @@ PaiCalc::Scoring.total_points(result) # => 2700
 ### CLI
 
 ```bash
-exe/paicalc 1112345678999m
-exe/paicalc -m 1 123m456p789s1z
-exe/paicalc --no-cache 23456m234p678s11z
+paicalc 1112345678999m
+paicalc -m 1 123m456p789s1z
+paicalc --no-cache 23456m234p678s11z
+paicalc --version
 ```
 
 ## Supported Ruleset (Tenhou / Jantama Standard)
@@ -111,6 +117,7 @@ exe/paicalc --no-cache 23456m234p678s11z
 ## LUT Binary Cache & API Notes
 
 - **Binary cache**: `PaiCalc.boot!` caches the precomputed LUTs to `~/.cache/paicalc/lut_<digest>.bin` (respecting `XDG_CACHE_HOME` and `PAICALC_CACHE_DIR`). Disable via `PaiCalc.boot!(cache: false)` or `PAICALC_NO_CACHE=1`. Read-only or unwritable filesystems fall back silently to in-memory construction.
+- **Multi-process & multi-thread servers**: Call `PaiCalc.boot!` once at process boot (for example, in a Rails initializer before Puma `preload_app!` forks) so workers share the ~16 MB frozen LUTs via Copy-on-Write. On-demand lazy initialization is also thread-safe.
 - **Bit layout stability**: Always construct and inspect packed contexts/scores via `Scoring.pack_context` and the unpacker methods (`Scoring.han`, `Scoring.fu`, `Scoring.dealer_pay`, `Scoring.non_dealer_pay`, `Scoring.total_points`, `Scoring.yakuman_count`) rather than relying on internal bit-shift constants.
 
 ## Acknowledgments & References
