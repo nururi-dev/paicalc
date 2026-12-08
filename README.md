@@ -51,6 +51,33 @@ gem install paicalc
 
 ## Quick Start
 
+### CLI
+
+```console
+$ paicalc 1112345678999m
+Hand:    1112345678999m (13 tiles, open_melds=0)
+Shanten: Tenpai (0) [regular=0, chiitoi=4, kokushi=10]
+Waits:   123456789m (9 kinds, 23 tiles)
+Time:    calc=232.0 µs (boot=25.87 ms/cache, YJIT=on)
+
+$ paicalc -m 123p,333s -a 4444m 1113z
+Hand:    1113z (4 tiles, melds=123p,333s, ankan=4444m)
+Shanten: Tenpai (0)
+Waits:   3z (1 kinds, 3 tiles)
+Time:    calc=2.65 ms (boot=24.33 ms/cache, YJIT=on)
+
+$ paicalc --no-cache 23456m234p678s11z
+Hand:    23456m234p678s11z (13 tiles, open_melds=0)
+Shanten: Tenpai (0) [regular=0, chiitoi=5, kokushi=11]
+Waits:   147m (3 kinds, 11 tiles)
+Time:    calc=240.0 µs (boot=722.36 ms/built, YJIT=on)
+
+$ paicalc --version
+paicalc 0.1.0
+```
+
+### Ruby API
+
 ```ruby
 require "paicalc"
 
@@ -88,15 +115,6 @@ result = PaiCalc::Scoring.evaluate(win_m, win_p, win_s, win_z, 0, 3, context) # 
 PaiCalc::Scoring.han(result)          # => 3
 PaiCalc::Scoring.fu(result)           # => 20
 PaiCalc::Scoring.total_points(result) # => 2700
-```
-
-### CLI
-
-```bash
-paicalc 1112345678999m
-paicalc -m 1 123m456p789s1z
-paicalc --no-cache 23456m234p678s11z
-paicalc --version
 ```
 
 ## Supported Ruleset
