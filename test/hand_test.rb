@@ -146,4 +146,38 @@ class HandTest < Minitest::Test
     assert_raises(ArgumentError) { Hand.parse("5550m5m") }
     assert_raises(ArgumentError) { Hand.parse("1111z1z") }
   end
+
+  def test_parse_enforces_red_five_limit
+    %w[00m 00p 00s 0m0m].each do |notation|
+      error = assert_raises(ArgumentError) { Hand.parse(notation) }
+      assert_includes error.message, "1 red five per m/p/s suit"
+    end
+  end
+
+  def test_parse_enforces_max_hand_tiles_and_prevents_suit_overflow
+    # 4 quads + 1 pair = 18 tiles (maximum legal hand size)
+    m, p, s, z = Hand.parse("11112222m3333p4444s11z")
+    assert_equal 18, Hand.total_tiles(m, p, s, z)
+
+    # 19 tiles exceeds 18-tile limit
+    assert_raises(ArgumentError) { Hand.parse("1111222233334444555m") }
+    # 36 tiles in one suit must not overflow 5-bit suit_total (max 31) into red_five_count
+    assert_raises(ArgumentError) { Hand.parse("111122223333444455556666777788889999m") }
+  end
+
+  def test_parse_rejects_oversized_non_string_and_invalid_encoding_inputs
+    assert_raises(ArgumentError) { Hand.parse(nil) }
+    assert_raises(ArgumentError) { Hand.parse(123) }
+    assert_raises(ArgumentError) { Hand.parse("#{' ' * (Hand::MAX_MPSZ_BYTES + 1)}1m") }
+
+    invalid_utf8 = String.new("\xFF\xFE", encoding: Encoding::UTF_8)
+    assert_raises(ArgumentError) { Hand.parse(invalid_utf8) }
+
+    utf16_input = "123m".encode(Encoding::UTF_16BE)
+    assert_raises(ArgumentError) { Hand.parse(utf16_input) }
+
+    ["123m\n456p", "123m\r456p", "123m\t456p", "123m\x00456p", "123m$456p"].each do |bad_input|
+      assert_raises(ArgumentError) { Hand.parse(bad_input) }
+    end
+  end
 end

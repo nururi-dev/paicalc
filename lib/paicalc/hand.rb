@@ -24,6 +24,9 @@ module PaiCalc
     HONOR_RANK_COUNT = 7
     TILE_KIND_COUNT = 34
     MAX_TILE_COPIES = 4
+    MAX_RED_FIVES_PER_SUIT = 1
+    MAX_HAND_TILES = 18
+    MAX_MPSZ_BYTES = 128
     MAX_MELDS = 4
     TILES_PER_MELD = 3
     HEAD_TILES = 2
@@ -251,12 +254,18 @@ module PaiCalc
     # Parses MPSZ notation (e.g. "123m456p789s1122z", "0m" for red 5m).
     # Returns [m, p, s, z] — intended for setup/boundary parsing, NOT hot paths.
     def parse(mpsz)
+      validate_mpsz_input!(mpsz)
+
       m = p = s = z = 0
       digits = []
+      running_tiles = 0
 
       mpsz.each_char do |char|
         case char
         when "0".."9"
+          running_tiles += 1
+          fail ArgumentError, "Hand exceeds maximum of #{MAX_HAND_TILES} tiles" if running_tiles > MAX_HAND_TILES
+
           digits << (char.ord - ASCII_ZERO)
         when "m", "p", "s", "z"
           case char
@@ -266,7 +275,7 @@ module PaiCalc
           when "z" then z = append_digits_to_suit(z, digits, char)
           end
           digits.clear
-        when " ", "_", "\t", "\n"
+        when " ", "_"
           next
         else
           fail ArgumentError, "Unexpected character in MPSZ: #{char.inspect}"
@@ -312,12 +321,26 @@ module PaiCalc
 
     # --- Private Formatting & Parsing Helpers ---
 
+    def validate_mpsz_input!(mpsz)
+      fail ArgumentError, "MPSZ input must be a String" unless mpsz.is_a?(String)
+
+      valid_string = mpsz.encoding.ascii_compatible? && mpsz.valid_encoding?
+      fail ArgumentError, "Invalid encoding or byte sequence in MPSZ input" unless valid_string
+
+      return unless mpsz.bytesize > MAX_MPSZ_BYTES
+
+      fail ArgumentError, "MPSZ input exceeds maximum length (#{MAX_MPSZ_BYTES} bytes)"
+    end
+    private_class_method :validate_mpsz_input!
+
     def append_digits_to_suit(suit, digits, suit_char)
       digits.each do |digit|
         if digit.zero?
           fail ArgumentError, "Red five is invalid in honors" if suit_char == "z"
-          if red_five_count(suit) >= RED_FIVE_MASK
-            fail ArgumentError, "More than #{RED_FIVE_MASK} red fives in #{suit_char}"
+          if red_five_count(suit) >= MAX_RED_FIVES_PER_SUIT
+            fail ArgumentError,
+                 "More than #{MAX_RED_FIVES_PER_SUIT} red five in #{suit_char} " \
+                 "(PaiCalc supports #{MAX_RED_FIVES_PER_SUIT} red five per m/p/s suit)"
           end
           if tile_count(suit, RED_FIVE_RANK) >= MAX_TILE_COPIES
             fail ArgumentError, "More than #{MAX_TILE_COPIES} copies of 5#{suit_char}"
