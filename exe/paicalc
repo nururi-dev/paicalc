@@ -1,7 +1,6 @@
-#!/usr/bin/env -S ruby --yjit
+#!/usr/bin/env ruby
 # frozen_string_literal: true
 
-$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "optparse"
 require "paicalc"
 
@@ -55,6 +54,10 @@ module PaiCalc
           end
           opts.on("--no-cache", "Ignore and bypass the on-disk LUT binary cache") do
             options[:cache] = false
+          end
+          opts.on("-v", "--version", "Show version") do
+            puts "paicalc #{PaiCalc::VERSION}"
+            exit 0
           end
           opts.on("-h", "--help", "Show this help") do
             puts opts
@@ -211,4 +214,5 @@ module PaiCalc
   end
 end
 
-PaiCalc::CLI.run(ARGV) if $PROGRAM_NAME == __FILE__
+RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && RubyVM::YJIT.respond_to?(:enable)
+PaiCalc::CLI.run(ARGV)
