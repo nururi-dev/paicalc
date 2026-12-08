@@ -16,13 +16,13 @@ module PaiCalc
     TENPAI = 0
     MAX_MELDS = Hand::MAX_MELDS
     TILES_PER_MELD = Hand::TILES_PER_MELD
-    MAX_HAND_TILES = 14
+    STANDARD_HAND_TILES = (MAX_MELDS * TILES_PER_MELD) + Hand::HEAD_TILES
     CLOSED_HAND_TENPAI_MOD = 1
     CLOSED_HAND_DISCARD_MOD = 2
     SEQUENCE_BIT_PATTERN = 0b111
-    MAX_SEQUENCE_START_RANK = 6
-    PON_TILES = 3
-    KAN_TILES = 4
+    SEQUENCE_MAX_START_RANK = Hand::SEQUENCE_MAX_START_RANK
+    TRIPLET_TILES = Hand::TRIPLET_TILES
+    QUAD_TILES = Hand::QUAD_TILES
     CHII_KIND_COUNT = 3
     STDIN_LINE_PADDING_BYTES = 16 # Leading/trailing whitespace + CRLF margin around MPSZ input
     MAX_STDIN_LINE_BYTES = Hand::MAX_MPSZ_BYTES + STDIN_LINE_PADDING_BYTES
@@ -118,11 +118,11 @@ module PaiCalc
       kind_count = present.to_s(2).count("1")
       red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
 
-      if (kind_count == 1) && (total == PON_TILES)
+      if (kind_count == 1) && (total == TRIPLET_TILES)
         [Hand::MELD_PON, present.bit_length - 1, red_count]
-      elsif (kind_count == 1) && (total == KAN_TILES)
+      elsif (kind_count == 1) && (total == QUAD_TILES)
         [Hand::MELD_DAIMINKAN, present.bit_length - 1, red_count]
-      elsif (kind_count == CHII_KIND_COUNT) && (total == PON_TILES) && valid_sequence_mask?(present)
+      elsif (kind_count == CHII_KIND_COUNT) && (total == TILES_PER_MELD) && valid_sequence_mask?(present)
         [Hand::MELD_CHII, present.bit_length - CHII_KIND_COUNT, red_count]
       else
         fail ArgumentError, "invalid open meld: #{token}"
@@ -137,7 +137,7 @@ module PaiCalc
       kind_count = present.to_s(2).count("1")
       red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
 
-      fail ArgumentError, "invalid ankan: #{token}" unless (kind_count == 1) && (total == KAN_TILES)
+      fail ArgumentError, "invalid ankan: #{token}" unless (kind_count == 1) && (total == QUAD_TILES)
 
       [present.bit_length - 1, red_count]
     end
@@ -146,7 +146,7 @@ module PaiCalc
     def valid_sequence_mask?(present)
       base_tile = present.bit_length - CHII_KIND_COUNT
       return false if (base_tile.negative?) || (base_tile >= Hand::HONOR_OFFSET)
-      return false if (base_tile % Hand::SUIT_RANK_COUNT) > MAX_SEQUENCE_START_RANK
+      return false if (base_tile % Hand::SUIT_RANK_COUNT) > SEQUENCE_MAX_START_RANK
 
       present == (SEQUENCE_BIT_PATTERN << base_tile)
     end
@@ -231,7 +231,7 @@ module PaiCalc
     def validate_combined_hand!(m, p, s, z, total_tiles, packed_melds, meld_count)
       return if packed_melds.zero?
 
-      if (total_tiles + (meld_count * TILES_PER_MELD)) > MAX_HAND_TILES
+      if (total_tiles + (meld_count * TILES_PER_MELD)) > STANDARD_HAND_TILES
         fail ArgumentError, "hand plus #{meld_count} meld(s) exceeds 4 melds and 1 pair"
       end
 
