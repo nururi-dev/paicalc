@@ -27,8 +27,22 @@ jobs:
       - name: Run Minitest (without YJIT)
         run: ruby -w -Ilib:test -e 'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }'
 
-      - name: Build gem package
-        run: gem build paicalc.gemspec
+      - name: Build and smoke-test gem package
+        run: |
+          gem build paicalc.gemspec
+          GEM_FILE=$(ls -1 paicalc-*.gem | head -n 1)
+          TMP_GEM_HOME=$(mktemp -d)
+          gem install --local --no-document --install-dir "$TMP_GEM_HOME" --bindir "$TMP_GEM_HOME/bin" "$GEM_FILE"
+          (
+            cd /tmp
+            GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" ruby -rpaicalc -e '
+              PaiCalc.boot!
+              m, p, s, z = PaiCalc::Hand.parse("1112345678999m")
+              raise "unexpected shanten" unless PaiCalc::Shanten.calculate(m, p, s, z) == 0
+            '
+            GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" paicalc --version | grep -q "^paicalc "
+            GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" paicalc 1112345678999m | grep -q "Tenpai (0)"
+          )
 
   lint:
     runs-on: ubuntu-latest
