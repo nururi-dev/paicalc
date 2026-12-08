@@ -8,7 +8,6 @@ class ZeroAllocTest < Minitest::Test
   include PaiCalc
 
   PASS_COUNT = 2
-  MEASUREMENT_PASS = 1
   WARMUP_ITERATIONS = 200
   MEASURED_ITERATIONS = 500
 
@@ -30,7 +29,7 @@ class ZeroAllocTest < Minitest::Test
     allocations_after = 0
     pass = 0
     while pass < PASS_COUNT
-      GC.start if pass == MEASUREMENT_PASS
+      GC.start
       iteration = 0
       limit = pass.zero? ? WARMUP_ITERATIONS : MEASURED_ITERATIONS
       allocations_before = GC.stat(:total_allocated_objects)
