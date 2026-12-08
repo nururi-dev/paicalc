@@ -16,14 +16,14 @@ A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine
 
 | Operation | Throughput | Latency | Heap Allocations |
 |---|---:|---:|---:|
-| `PaiCalc.boot!` (binary cache) | — | `25 ms` | startup only |
-| `Shanten.regular` (O(1) LUT) | `5,687,635 ops/s` | `175.8 ns/op` | `0` |
-| `Shanten.calculate` (O(1) LUT) | `4,763,152 ops/s` | `209.9 ns/op` | `0` |
-| `Waits.waits_mask` (4-suit tenpai) | `705,766 ops/s` | `1.42 µs/op` | `0` |
-| `Waits.waits_mask` (1-suit chuuren) | `942,063 ops/s` | `1.06 µs/op` | `0` |
-| `Furiten.furiten?` (bitwise O(1)) | `41,725,779 ops/s` | `24.0 ns/op` | `0` |
-| `Scoring.evaluate` (Pinfu / Tanyao) | `452,407 ops/s` | `2.21 µs/op` | `0` |
-| `Scoring.evaluate` (Complex Chinitsu) | `54,582 ops/s` | `18.32 µs/op` | `0` |
+| `PaiCalc.boot!` (binary cache) | — | `24 ms` | startup only |
+| `Shanten.regular` (O(1) LUT) | `5,674,403 ops/s` | `176.2 ns/op` | `0` |
+| `Shanten.calculate` (O(1) LUT) | `4,659,507 ops/s` | `214.6 ns/op` | `0` |
+| `Waits.waits_mask` (4-suit tenpai) | `702,667 ops/s` | `1.42 µs/op` | `0` |
+| `Waits.waits_mask` (1-suit chuuren) | `881,018 ops/s` | `1.14 µs/op` | `0` |
+| `Furiten.furiten?` (bitwise O(1)) | `42,048,608 ops/s` | `23.8 ns/op` | `0` |
+| `Scoring.evaluate` (Pinfu / Tanyao) | `510,043 ops/s` | `1.96 µs/op` | `0` |
+| `Scoring.evaluate` (Complex Chinitsu) | `71,114 ops/s` | `14.06 µs/op` | `0` |
 
 Run locally via:
 
