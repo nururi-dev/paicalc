@@ -2,7 +2,7 @@
 
 module PaiCalc
   # Zero-allocation Riichi Mahjong Yaku, Fu, and Point Calculator (bounded 3-suit decomposition search).
-  # Implements Tenhou/Jantama standard rules with exact 高点法 (highest-scoring interpretation).
+  # Implements standard Riichi Mahjong rules with exact 高点法 (highest-scoring interpretation).
   module Scoring
     # --- Imported Tile Space & Suit Layout Constants ---
     AGARI = Shanten::AGARI
@@ -1052,7 +1052,7 @@ module PaiCalc
       single_wait_fu = (wait_type == WAIT_KANCHAN) || (wait_type == WAIT_PENCHAN) || (wait_type == WAIT_TANKI)
       fu += SINGLE_WAIT_FU if single_wait_fu
 
-      # Head fu (dragon = +2, round wind = +2, seat wind = +2; double wind = +4 in Tenhou/Jantama)
+      # Head fu (dragon = +2, round wind = +2, seat wind = +2; double wind = +4)
       if head >= DRAGON_START
         fu += YAKUHAI_HEAD_FU
       elsif head >= EAST_TILE
@@ -1062,7 +1062,7 @@ module PaiCalc
 
       fu += melds_fu(packed_melds, ron_opened_index)
 
-      # Open pinfu-shape (open hand with 0 extra fu on ron) -> 30 fu (Tenhou/Jantama standard)
+      # Open pinfu-shape (open hand with 0 extra fu on ron) -> 30 fu
       open_pinfu_shape = !menzen && (fu == BASE_FU)
       return OPEN_PINFU_FU if open_pinfu_shape
 

@@ -10,7 +10,7 @@ A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine
 - **Strict Zero Heap Allocation (`alloc = 0`)**: Every hot-path operation (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) allocates `0` Ruby heap objects after YJIT warmup (`GC.stat(:total_allocated_objects)` delta == 0).
 - **Bit-Packed Fixnum Representation**: Each suit (`m`, `p`, `s`, `z`) is a single 55-bit positive Fixnum, and declared melds (`chii`/`pon`/`kan`/`ankan`) fit in a single 56-bit Fixnum. Drawing or discarding a tile is a single integer addition or subtraction.
 - **Exact O(1) Lookup-Table Shanten & SWAR Convolution**: Precomputes full single-suit ($5^9 = 1,953,125$) and honor ($5^7 = 78,125$) minimum-missing-tile tables at startup (automatic ~25 ms on-disk binary cache) and combines suits via branchless 10-lane SWAR min-plus convolution, empty-suit identity skipping, and 3-suit partial-convolution reuse in `Waits`.
-- **Tenhou / Jantama Scoring with 高点法**: Iterative, zero-recursion decomposition evaluating all yaku, fu, yakuman, and highest-scoring wait interpretations.
+- **Riichi Mahjong Scoring with 高点法**: Iterative, zero-recursion decomposition evaluating all yaku, fu, yakuman, and highest-scoring wait interpretations.
 
 ## Benchmark (Ruby 4.0.10 + YJIT, arm64)
 
@@ -77,7 +77,7 @@ PaiCalc::Waits.tenpai?(m2, p2, s2, z2, ankan_2m) # => false
 discards = PaiCalc::Furiten.record_tile(0, 8) # discarded 9m
 PaiCalc::Furiten.furiten?(waits, discards) # => false
 
-# 4. Scoring (Tenhou / Jantama rules, 高点法)
+# 4. Scoring (Riichi Mahjong rules, 高点法)
 win_m, win_p, win_s, win_z = PaiCalc::Hand.parse("234567m234p55678s")
 context = PaiCalc::Scoring.pack_context(
   PaiCalc::Scoring::CONTEXT_TSUMO,
@@ -99,7 +99,7 @@ paicalc --no-cache 23456m234p678s11z
 paicalc --version
 ```
 
-## Supported Ruleset (Tenhou / Jantama Standard)
+## Supported Ruleset
 
 | Rule | Behavior |
 |---|---|
