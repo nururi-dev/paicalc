@@ -69,7 +69,15 @@ class CliTest < Minitest::Test
     assert_predicate status, :success?
     assert_equal "", stderr
     assert_includes stdout, "Hand:    13m123456p11s (10 tiles, ankan=2222m)"
-    assert_includes stdout, "Waits:    (0 kinds, 0 tiles)"
+    assert_includes stdout, "Waits:   none (0 kinds, 0 tiles)"
+  end
+
+  def test_discard_candidate_with_no_ukeire_shows_none
+    stdout, stderr, status = run_cli("-a", "2222m", "13m123456p11s1z")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "Hand:    13m123456p11s1z (11 tiles, ankan=2222m)"
+    assert_includes stdout, "打 1z  ->  0 tiles (none)"
   end
 
   def test_invalid_melds_option_exits_with_error
