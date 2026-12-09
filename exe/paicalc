@@ -113,11 +113,7 @@ module PaiCalc
     private_class_method :parse_melds_options
 
     def parse_open_meld_token(token)
-      m, p, s, z = Hand.parse(token)
-      total = Hand.total_tiles(m, p, s, z)
-      present = Hand.present_mask(m, p, s, z)
-      kind_count = present.to_s(2).count("1")
-      red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
+      total, present, kind_count, red_count = meld_token_shape(token)
 
       if (kind_count == 1) && (total == TRIPLET_TILES)
         [Hand::MELD_PON, present.bit_length - 1, red_count]
@@ -132,17 +128,23 @@ module PaiCalc
     private_class_method :parse_open_meld_token
 
     def parse_ankan_token(token)
-      m, p, s, z = Hand.parse(token)
-      total = Hand.total_tiles(m, p, s, z)
-      present = Hand.present_mask(m, p, s, z)
-      kind_count = present.to_s(2).count("1")
-      red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
+      total, present, kind_count, red_count = meld_token_shape(token)
 
       fail ArgumentError, "invalid ankan: #{token}" unless (kind_count == 1) && (total == QUAD_TILES)
 
       [present.bit_length - 1, red_count]
     end
     private_class_method :parse_ankan_token
+
+    def meld_token_shape(token)
+      m, p, s, z = Hand.parse(token)
+      total = Hand.total_tiles(m, p, s, z)
+      present = Hand.present_mask(m, p, s, z)
+      kind_count = present.to_s(2).count("1")
+      red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
+      [total, present, kind_count, red_count]
+    end
+    private_class_method :meld_token_shape
 
     def valid_sequence_mask?(present)
       base_tile = present.bit_length - CHII_KIND_COUNT
