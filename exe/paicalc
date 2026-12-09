@@ -39,13 +39,13 @@ module PaiCalc
       hands = collect_hands(argv)
       return print_usage if hands.empty?
 
-      packed_melds, meld_label = parse_melds_options(options[:open_melds], options[:ankans])
+      packed_melds, meld_labels = parse_melds_options(options[:open_melds], options[:closed_melds])
       boot_elapsed = measure_boot(cache: options[:cache])
       boot_source = LUT.loaded_from_cache? ? "cache" : "built"
       hands.each_with_index do |mpsz, index|
         puts if index.positive?
         boot_label = index.zero? ? "#{format_duration(boot_elapsed)}/#{boot_source}" : "in-memory"
-        inspect_hand(mpsz, packed_melds, meld_label, boot_label)
+        inspect_hand(mpsz, packed_melds, meld_labels, boot_label)
       end
     rescue OptionParser::ParseError, ArgumentError, EncodingError => e
       warn "Error: #{e.message}"
@@ -53,7 +53,7 @@ module PaiCalc
     end
 
     def parse_options!(argv)
-      options = { open_melds: [], ankans: [], cache: true }
+      options = { open_melds: [], closed_melds: [], cache: true }
       parser =
         OptionParser.new do |opts|
           opts.banner = "Usage: paicalc [options] <MPSZ_HAND> [...]"
@@ -61,13 +61,13 @@ module PaiCalc
           opts.separator "Examples:"
           opts.separator "  paicalc 1m588p122456889s1m"
           opts.separator "  paicalc 1112345678999m"
-          opts.separator "  paicalc -m 123p,333s -a 4444m 1113z"
+          opts.separator "  paicalc -o 123p,333s -c 4444m 1113z"
           opts.separator ""
-          opts.on("-m", "--meld MELD[,...]", String, "Open meld(s): chii/pon/kan (e.g. 123p,333s)") do |value|
+          opts.on("-o", "--open-melds MELD[,...]", String, "Open meld(s): chii/pon/kan (e.g. 123p,333s)") do |value|
             append_meld_tokens!(options[:open_melds], value)
           end
-          opts.on("-a", "--ankan MELD[,...]", String, "Closed kan(s) (e.g. 4444m)") do |value|
-            append_meld_tokens!(options[:ankans], value)
+          opts.on("-c", "--closed-melds MELD[,...]", String, "Closed meld(s): ankan (e.g. 4444m)") do |value|
+            append_meld_tokens!(options[:closed_melds], value)
           end
           opts.on("--no-cache", "Ignore and bypass the on-disk LUT binary cache") do
             options[:cache] = false
@@ -94,8 +94,8 @@ module PaiCalc
     end
     private_class_method :append_meld_tokens!
 
-    def parse_melds_options(open_tokens, ankan_tokens)
-      total_melds = open_tokens.size + ankan_tokens.size
+    def parse_melds_options(open_tokens, closed_tokens)
+      total_melds = open_tokens.size + closed_tokens.size
       fail ArgumentError, "total melds must be at most #{MAX_MELDS}" if total_melds > MAX_MELDS
 
       packed_melds = 0
@@ -103,12 +103,12 @@ module PaiCalc
         type, base_tile, red_count = parse_open_meld_token(token)
         packed_melds = Hand.add_meld(packed_melds, type, base_tile, red_count)
       end
-      ankan_tokens.each do |token|
-        base_tile, red_count = parse_ankan_token(token)
+      closed_tokens.each do |token|
+        base_tile, red_count = parse_closed_meld_token(token)
         packed_melds = Hand.add_meld(packed_melds, Hand::MELD_ANKAN, base_tile, red_count)
       end
 
-      [packed_melds, build_meld_label(open_tokens, ankan_tokens)]
+      [packed_melds, build_meld_labels(open_tokens, closed_tokens)]
     end
     private_class_method :parse_melds_options
 
@@ -127,14 +127,14 @@ module PaiCalc
     end
     private_class_method :parse_open_meld_token
 
-    def parse_ankan_token(token)
+    def parse_closed_meld_token(token)
       total, present, kind_count, red_count = meld_token_shape(token)
 
-      fail ArgumentError, "invalid ankan: #{token}" unless (kind_count == 1) && (total == QUAD_TILES)
+      fail ArgumentError, "invalid closed meld: #{token}" unless (kind_count == 1) && (total == QUAD_TILES)
 
       [present.bit_length - 1, red_count]
     end
-    private_class_method :parse_ankan_token
+    private_class_method :parse_closed_meld_token
 
     def meld_token_shape(token)
       m, p, s, z = Hand.parse(token)
@@ -155,13 +155,13 @@ module PaiCalc
     end
     private_class_method :valid_sequence_mask?
 
-    def build_meld_label(open_tokens, ankan_tokens)
-      parts = []
-      parts << "melds=#{open_tokens.join(',')}" unless open_tokens.empty?
-      parts << "ankan=#{ankan_tokens.join(',')}" unless ankan_tokens.empty?
-      parts.empty? ? "open_melds=0" : parts.join(", ")
+    def build_meld_labels(open_tokens, closed_tokens)
+      labels = []
+      labels << "open_melds=#{open_tokens.join(',')}" unless open_tokens.empty?
+      labels << "closed_melds=#{closed_tokens.join(',')}" unless closed_tokens.empty?
+      labels
     end
-    private_class_method :build_meld_label
+    private_class_method :build_meld_labels
 
     def collect_hands(argv)
       return argv unless argv.empty?
@@ -213,7 +213,7 @@ module PaiCalc
     end
     private_class_method :format_duration
 
-    def inspect_hand(mpsz, packed_melds, meld_label, boot_label)
+    def inspect_hand(mpsz, packed_melds, meld_labels, boot_label)
       calc_started_at = monotonic_now
       m, p, s, z = Hand.parse(mpsz)
       total_tiles = Hand.total_tiles(m, p, s, z)
@@ -224,7 +224,8 @@ module PaiCalc
       detail_lines = build_detail_lines(m, p, s, z, packed_melds, total_tiles, shanten)
       calc_elapsed = monotonic_now - calc_started_at
 
-      puts "Hand:    #{Hand.format(m, p, s, z)} (#{total_tiles} tiles, #{meld_label})"
+      hand_details = ["#{total_tiles} tiles", *meld_labels].join(", ")
+      puts "Hand:    #{Hand.format(m, p, s, z)} (#{hand_details})"
       puts "Shanten: #{shanten_text}"
       detail_lines.each { |line| puts line }
       puts "Time:    calc=#{format_duration(calc_elapsed)} (boot=#{boot_label}, YJIT=#{yjit_status})"

@@ -27,7 +27,7 @@ class CliTest < Minitest::Test
     stdout, stderr, status = run_cli("1112345678999m")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "Hand:    1112345678999m (13 tiles, open_melds=0)"
+    assert_includes stdout, "Hand:    1112345678999m (13 tiles)"
     assert_includes stdout, "Shanten: Tenpai (0)"
     assert_includes stdout, "Waits:   123456789m (9 kinds, 23 tiles)"
   end
@@ -47,69 +47,69 @@ class CliTest < Minitest::Test
     assert_includes stderr, "Error:"
   end
 
-  def test_open_melds_and_ankan_output
-    stdout, stderr, status = run_cli("-m", "123p,333s", "-a", "4444m", "1113z")
+  def test_open_and_closed_melds_output
+    stdout, stderr, status = run_cli("-o", "123p,333s", "-c", "4444m", "1113z")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "Hand:    1113z (4 tiles, melds=123p,333s, ankan=4444m)"
+    assert_includes stdout, "Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)"
     assert_includes stdout, "Shanten: Tenpai (0)"
     assert_includes stdout, "Waits:   3z (1 kinds, 3 tiles)"
   end
 
   def test_repeatable_meld_options_output
-    stdout, stderr, status = run_cli("-m", "123p", "-m", "333s", "-a", "4444m", "1113z")
+    stdout, stderr, status = run_cli("-o", "123p", "-o", "333s", "-c", "4444m", "1113z")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "Hand:    1113z (4 tiles, melds=123p,333s, ankan=4444m)"
+    assert_includes stdout, "Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)"
     assert_includes stdout, "Waits:   3z (1 kinds, 3 tiles)"
   end
 
   def test_ankan_self_exhaustion_excludes_wait
-    stdout, stderr, status = run_cli("-a", "2222m", "13m123456p11s")
+    stdout, stderr, status = run_cli("-c", "2222m", "13m123456p11s")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "Hand:    13m123456p11s (10 tiles, ankan=2222m)"
+    assert_includes stdout, "Hand:    13m123456p11s (10 tiles, closed_melds=2222m)"
     assert_includes stdout, "Waits:   none (0 kinds, 0 tiles)"
   end
 
   def test_discard_candidate_with_no_ukeire_shows_none
-    stdout, stderr, status = run_cli("-a", "2222m", "13m123456p11s1z")
+    stdout, stderr, status = run_cli("-c", "2222m", "13m123456p11s1z")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "Hand:    13m123456p11s1z (11 tiles, ankan=2222m)"
+    assert_includes stdout, "Hand:    13m123456p11s1z (11 tiles, closed_melds=2222m)"
     assert_includes stdout, "打 1z  ->  0 tiles (none)"
   end
 
-  def test_invalid_melds_option_exits_with_error
-    _stdout, stderr, status = run_cli("-m", "124p", "1113z")
+  def test_invalid_open_melds_option_exits_with_error
+    _stdout, stderr, status = run_cli("-o", "124p", "1113z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
     assert_includes stderr, "Error: invalid open meld: 124p"
   end
 
-  def test_invalid_ankan_option_exits_with_error
-    _stdout, stderr, status = run_cli("-a", "111p", "1113z")
+  def test_invalid_closed_melds_option_exits_with_error
+    _stdout, stderr, status = run_cli("-c", "111p", "1113z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
-    assert_includes stderr, "Error: invalid ankan: 111p"
+    assert_includes stderr, "Error: invalid closed meld: 111p"
   end
 
   def test_too_many_melds_exits_with_error
-    _stdout, stderr, status = run_cli("-m", "123m,456m,123p,456p", "-a", "1111z", "1z")
+    _stdout, stderr, status = run_cli("-o", "123m,456m,123p,456p", "-c", "1111z", "1z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
     assert_includes stderr, "Error: total melds must be at most 4"
   end
 
   def test_five_tile_copies_across_hand_and_meld_exits_with_error
-    _stdout, stderr, status = run_cli("-a", "1111p", "123p1113z")
+    _stdout, stderr, status = run_cli("-c", "1111p", "123p1113z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
     assert_includes stderr, "Error: too many copies of 1p (max 4)"
   end
 
   def test_excess_total_tiles_with_melds_exits_with_error
-    _stdout, stderr, status = run_cli("-m", "123p,333s", "-a", "4444m", "456m789s1z")
+    _stdout, stderr, status = run_cli("-o", "123p,333s", "-c", "4444m", "456m789s1z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
     assert_includes stderr, "Error: hand plus 3 meld(s) exceeds 4 melds and 1 pair"
