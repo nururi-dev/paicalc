@@ -53,7 +53,7 @@ class CliTest < Minitest::Test
     assert_equal "", stderr
     assert_includes stdout, "Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)"
     assert_includes stdout, "Shanten: Tenpai (0)"
-    assert_includes stdout, "Waits:   3z (1 kinds, 3 tiles)"
+    assert_includes stdout, "Waits:   3z (1 kind, 3 tiles)"
   end
 
   def test_repeatable_meld_options_output
@@ -61,7 +61,7 @@ class CliTest < Minitest::Test
     assert_predicate status, :success?
     assert_equal "", stderr
     assert_includes stdout, "Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)"
-    assert_includes stdout, "Waits:   3z (1 kinds, 3 tiles)"
+    assert_includes stdout, "Waits:   3z (1 kind, 3 tiles)"
   end
 
   def test_ankan_self_exhaustion_excludes_wait
@@ -78,6 +78,24 @@ class CliTest < Minitest::Test
     assert_equal "", stderr
     assert_includes stdout, "Hand:    13m123456p11s1z (11 tiles, closed_melds=2222m)"
     assert_includes stdout, "打 1z  ->  0 tiles (none)"
+  end
+
+  def test_singular_counts_use_singular_nouns
+    stdout, stderr, status = run_cli("-o", "123m,456m,789m,123p", "1z")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "Hand:    1z (1 tile, open_melds=123m,456m,789m,123p)"
+    assert_includes stdout, "Waits:   1z (1 kind, 3 tiles)"
+
+    stdout, stderr, status = run_cli("-o", "222m,123p,456p", "13m11s")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "Waits:   2m (1 kind, 1 tile)"
+
+    stdout, stderr, status = run_cli("-o", "222m,123p,456p", "13m11s1z")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "打 1z  ->  1 tile (2m)"
   end
 
   def test_invalid_open_melds_option_exits_with_error
@@ -112,7 +130,14 @@ class CliTest < Minitest::Test
     _stdout, stderr, status = run_cli("-o", "123p,333s", "-c", "4444m", "456m789s1z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
-    assert_includes stderr, "Error: hand plus 3 meld(s) exceeds 4 melds and 1 pair"
+    assert_includes stderr, "Error: hand plus 3 melds exceeds 4 melds and 1 pair"
+  end
+
+  def test_excess_total_tiles_with_one_meld_uses_singular_noun
+    _stdout, stderr, status = run_cli("-c", "1111m", "234567m234567p")
+    refute_predicate status, :success?
+    assert_equal 1, status.exitstatus
+    assert_includes stderr, "Error: hand plus 1 meld exceeds 4 melds and 1 pair"
   end
 
   def test_oversized_stdin_line_exits_with_error

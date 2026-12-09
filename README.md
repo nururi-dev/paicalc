@@ -63,7 +63,7 @@ Time:    calc=232.0 µs (boot=25.87 ms/cache, YJIT=on)
 $ paicalc -o 123p,333s -c 4444m 1113z
 Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)
 Shanten: Tenpai (0)
-Waits:   3z (1 kinds, 3 tiles)
+Waits:   3z (1 kind, 3 tiles)
 Time:    calc=2.65 ms (boot=24.33 ms/cache, YJIT=on)
 
 $ paicalc --no-cache 23456m234p678s11z

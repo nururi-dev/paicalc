@@ -224,7 +224,8 @@ module PaiCalc
       detail_lines = build_detail_lines(m, p, s, z, packed_melds, total_tiles, shanten)
       calc_elapsed = monotonic_now - calc_started_at
 
-      hand_details = ["#{total_tiles} tiles", *meld_labels].join(", ")
+      tile_noun = noun_for_count(total_tiles, "tile", "tiles")
+      hand_details = ["#{total_tiles} #{tile_noun}", *meld_labels].join(", ")
       puts "Hand:    #{Hand.format(m, p, s, z)} (#{hand_details})"
       puts "Shanten: #{shanten_text}"
       detail_lines.each { |line| puts line }
@@ -236,7 +237,8 @@ module PaiCalc
       return if packed_melds.zero?
 
       if (total_tiles + (meld_count * TILES_PER_MELD)) > STANDARD_HAND_TILES
-        fail ArgumentError, "hand plus #{meld_count} meld(s) exceeds 4 melds and 1 pair"
+        meld_noun = noun_for_count(meld_count, "meld", "melds")
+        fail ArgumentError, "hand plus #{meld_count} #{meld_noun} exceeds 4 melds and 1 pair"
       end
 
       Hand::TILE_KIND_COUNT.times do |tile_id|
@@ -286,8 +288,11 @@ module PaiCalc
           Waits.ukeire_mask(m, p, s, z, packed_melds)
         end
       live_count = Waits.live_tile_count(mask, m, p, s, z, 0, 0, 0, 0, packed_melds)
+      kind_count = Waits.popcount(mask)
       heading = (shanten == TENPAI) ? "Waits:" : "Ukeire:"
-      format("%-8s %s (%d kinds, %d tiles)", heading, format_tile_mask(mask), Waits.popcount(mask), live_count)
+      kind_noun = noun_for_count(kind_count, "kind", "kinds")
+      tile_noun = noun_for_count(live_count, "tile", "tiles")
+      format("%-8s %s (%d %s, %d %s)", heading, format_tile_mask(mask), kind_count, kind_noun, live_count, tile_noun)
     end
     private_class_method :waits_or_ukeire_line
 
@@ -302,11 +307,18 @@ module PaiCalc
       heading = (shanten == TENPAI) ? "Tenpai discards:" : "Best discards:"
       lines = [heading]
       rows.each do |row|
-        lines << format("  打 %-3s -> %2d tiles (%s)", row[:tile], row[:live_count], row[:ukeire])
+        live_count = row[:live_count]
+        tile_noun = noun_for_count(live_count, "tile", "tiles")
+        lines << format("  打 %-3s -> %2d %s (%s)", row[:tile], live_count, tile_noun, row[:ukeire])
       end
       lines
     end
     private_class_method :discard_candidate_lines
+
+    def noun_for_count(count, singular, plural)
+      (count == 1) ? singular : plural
+    end
+    private_class_method :noun_for_count
 
     def build_discard_rows(m, p, s, z, packed_melds, discards_mask)
       rows = []
