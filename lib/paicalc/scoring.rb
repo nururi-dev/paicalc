@@ -7,12 +7,12 @@ module PaiCalc
     # --- Imported Tile Space & Suit Layout Constants ---
     AGARI = Shanten::AGARI
     SUIT_RANK_COUNT = Hand::SUIT_RANK_COUNT
-    HONOR_RANK_COUNT = Hand::HONOR_RANK_COUNT
+    ZIHAI_RANK_COUNT = Hand::ZIHAI_RANK_COUNT
     TILE_KIND_COUNT = Hand::TILE_KIND_COUNT
     MANZU_OFFSET = Hand::MANZU_OFFSET
     PINZU_OFFSET = Hand::PINZU_OFFSET
     SOUZU_OFFSET = Hand::SOUZU_OFFSET
-    HONOR_OFFSET = Hand::HONOR_OFFSET
+    ZIHAI_OFFSET = Hand::ZIHAI_OFFSET
     EAST_TILE = Hand::EAST_TILE
     NORTH_TILE = Hand::NORTH_TILE
     DRAGON_START = Hand::DRAGON_START
@@ -27,7 +27,7 @@ module PaiCalc
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
     SUIT_COUNTS_MASK = Hand::SUIT_COUNTS_MASK
-    HONOR_COUNTS_MASK = Hand::HONOR_COUNTS_MASK
+    ZIHAI_COUNTS_MASK = Hand::ZIHAI_COUNTS_MASK
     SUIT_MASK_9 = Hand::SUIT_MASK_9
     TOTAL_SHIFT = Hand::TOTAL_SHIFT
     TOTAL_MASK = Hand::TOTAL_MASK
@@ -41,13 +41,13 @@ module PaiCalc
     CONTEXT_RINSHAN       = 1 << 5
     CONTEXT_CHANKAN       = 1 << 6
     CONTEXT_TENHOU        = 1 << 7
-    CONTEXT_CHIHOU        = 1 << 8
+    CONTEXT_CHIIHOU       = 1 << 8
 
     CONTEXT_CONDITIONS_MASK  = 0x1FF
     CONTEXT_ROUND_WIND_SHIFT = 9   # 2 bits: 0=East, 1=South, 2=West, 3=North
     CONTEXT_SEAT_WIND_SHIFT  = 11  # 2 bits: 0=East(Dealer), 1=South, 2=West, 3=North
     CONTEXT_WIND_MASK        = 0x3
-    CONTEXT_DORA_SHIFT       = 13  # 6 bits: 0..63 (regular + ura dora; akadora auto-counted)
+    CONTEXT_DORA_SHIFT       = 13  # 6 bits: 0..63 (regular + ura dora; red dora auto-counted)
     CONTEXT_DORA_MASK        = 0x3F
     CONTEXT_HONBA_SHIFT      = 19  # 8 bits: 0..255
     CONTEXT_HONBA_MASK       = 0xFF
@@ -55,7 +55,7 @@ module PaiCalc
     # --- Internal Extended Scoring Context (adds bits 27..38 onto public context) ---
     SCORING_WIN_TILE_SHIFT   = 27  # 6 bits: winning tile ID (0..33)
     SCORING_WIN_TILE_MASK    = 0x3F
-    SCORING_MELD_COUNT_SHIFT = 33  # 3 bits: declared meld count (0..4)
+    SCORING_MELD_COUNT_SHIFT = 33  # 3 bits: fixed meld count (0..4)
     SCORING_MELD_COUNT_MASK  = 0x7
     SCORING_MENZEN_BIT       = 1 << 36
     SCORING_CHUUREN_SHIFT    = 37  # 2 bits: CHUUREN_NONE / NORMAL / PURE_NINE
@@ -178,11 +178,11 @@ module PaiCalc
     YAKU_PINFU                = 1 << 3
     YAKU_TANYAO               = 1 << 4
     YAKU_IIPEIKOU             = 1 << 5
-    YAKU_YAKUHAI_WHITE_DRAGON = 1 << 6
-    YAKU_YAKUHAI_GREEN_DRAGON = 1 << 7
-    YAKU_YAKUHAI_RED_DRAGON   = 1 << 8
-    YAKU_YAKUHAI_ROUND        = 1 << 9
-    YAKU_YAKUHAI_SEAT         = 1 << 10
+    YAKU_YAKUHAI_HAKU         = 1 << 6
+    YAKU_YAKUHAI_HATSU        = 1 << 7
+    YAKU_YAKUHAI_CHUN         = 1 << 8
+    YAKU_YAKUHAI_BAKAZE       = 1 << 9
+    YAKU_YAKUHAI_JIKAZE       = 1 << 10
     YAKU_RINSHAN              = 1 << 11
     YAKU_CHANKAN              = 1 << 12
     YAKU_HAITEI               = 1 << 13
@@ -218,18 +218,18 @@ module PaiCalc
     YAKU_CHUUREN_9            = 1 << 41
     YAKU_SUUKANTSU            = 1 << 42
     YAKU_TENHOU               = 1 << 43
-    YAKU_CHIHOU               = 1 << 44
+    YAKU_CHIIHOU              = 1 << 44
 
     YAKUMAN_ONLY_MASK =
       YAKU_KOKUSHI | YAKU_KOKUSHI_13 | YAKU_SUUANKOU | YAKU_SUUANKOU_TANKI |
       YAKU_DAISANGEN | YAKU_SHOUSUUSHII | YAKU_DAISUUSHII | YAKU_TSUUIISOU |
       YAKU_RYUUIISOU | YAKU_CHINROUTOU | YAKU_CHUUREN | YAKU_CHUUREN_9 |
-      YAKU_SUUKANTSU | YAKU_TENHOU | YAKU_CHIHOU
+      YAKU_SUUKANTSU | YAKU_TENHOU | YAKU_CHIIHOU
 
     YAKU_1HAN_MASK =
       YAKU_RIICHI | YAKU_IPPATSU | YAKU_MENZEN_TSUMO | YAKU_PINFU | YAKU_TANYAO |
-      YAKU_IIPEIKOU | YAKU_YAKUHAI_WHITE_DRAGON | YAKU_YAKUHAI_GREEN_DRAGON |
-      YAKU_YAKUHAI_RED_DRAGON | YAKU_YAKUHAI_ROUND | YAKU_YAKUHAI_SEAT |
+      YAKU_IIPEIKOU | YAKU_YAKUHAI_HAKU | YAKU_YAKUHAI_HATSU |
+      YAKU_YAKUHAI_CHUN | YAKU_YAKUHAI_BAKAZE | YAKU_YAKUHAI_JIKAZE |
       YAKU_RINSHAN | YAKU_CHANKAN | YAKU_HAITEI | YAKU_HOUTEI
 
     YAKU_2HAN_FIXED_MASK =
@@ -250,11 +250,11 @@ module PaiCalc
       YAKU_PINFU => "平和",
       YAKU_TANYAO => "断幺九",
       YAKU_IIPEIKOU => "一盃口",
-      YAKU_YAKUHAI_WHITE_DRAGON => "役牌(白)",
-      YAKU_YAKUHAI_GREEN_DRAGON => "役牌(發)",
-      YAKU_YAKUHAI_RED_DRAGON => "役牌(中)",
-      YAKU_YAKUHAI_ROUND => "場風牌",
-      YAKU_YAKUHAI_SEAT => "自風牌",
+      YAKU_YAKUHAI_HAKU => "役牌(白)",
+      YAKU_YAKUHAI_HATSU => "役牌(發)",
+      YAKU_YAKUHAI_CHUN => "役牌(中)",
+      YAKU_YAKUHAI_BAKAZE => "場風牌",
+      YAKU_YAKUHAI_JIKAZE => "自風牌",
       YAKU_RINSHAN => "嶺上開花",
       YAKU_CHANKAN => "槍槓",
       YAKU_HAITEI => "海底摸月",
@@ -288,15 +288,15 @@ module PaiCalc
       YAKU_CHUUREN_9 => "純正九蓮宝燈",
       YAKU_SUUKANTSU => "四槓子",
       YAKU_TENHOU => "天和",
-      YAKU_CHIHOU => "地和"
+      YAKU_CHIIHOU => "地和"
     }.freeze
 
-    private_constant :AGARI, :SUIT_RANK_COUNT, :HONOR_RANK_COUNT, :TILE_KIND_COUNT,
-                     :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :HONOR_OFFSET,
+    private_constant :AGARI, :SUIT_RANK_COUNT, :ZIHAI_RANK_COUNT, :TILE_KIND_COUNT,
+                     :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :ZIHAI_OFFSET,
                      :EAST_TILE, :NORTH_TILE, :DRAGON_START,
                      :WHITE_DRAGON_TILE, :GREEN_DRAGON_TILE, :RED_DRAGON_TILE,
                      :TERMINAL_LOW_RANK, :TERMINAL_HIGH_RANK, :SEQUENCE_MAX_START_RANK,
-                     :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :HONOR_COUNTS_MASK,
+                     :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
                      :SCORING_WIN_TILE_SHIFT, :SCORING_WIN_TILE_MASK,
@@ -365,27 +365,27 @@ module PaiCalc
 
     # --- Public Dora Helpers (0-alloc) ---
 
-    def dora_from_indicator(indicator)
-      if indicator < PINZU_OFFSET
-        (indicator == (PINZU_OFFSET - 1)) ? MANZU_OFFSET : (indicator + 1)
-      elsif indicator < SOUZU_OFFSET
-        (indicator == (SOUZU_OFFSET - 1)) ? PINZU_OFFSET : (indicator + 1)
-      elsif indicator < HONOR_OFFSET
-        (indicator == (HONOR_OFFSET - 1)) ? SOUZU_OFFSET : (indicator + 1)
-      elsif indicator <= NORTH_TILE
-        (indicator == NORTH_TILE) ? EAST_TILE : (indicator + 1)
+    def dora_for(dora_indicator)
+      if dora_indicator < PINZU_OFFSET
+        (dora_indicator == (PINZU_OFFSET - 1)) ? MANZU_OFFSET : (dora_indicator + 1)
+      elsif dora_indicator < SOUZU_OFFSET
+        (dora_indicator == (SOUZU_OFFSET - 1)) ? PINZU_OFFSET : (dora_indicator + 1)
+      elsif dora_indicator < ZIHAI_OFFSET
+        (dora_indicator == (ZIHAI_OFFSET - 1)) ? SOUZU_OFFSET : (dora_indicator + 1)
+      elsif dora_indicator <= NORTH_TILE
+        (dora_indicator == NORTH_TILE) ? EAST_TILE : (dora_indicator + 1)
       else
-        (indicator == RED_DRAGON_TILE) ? DRAGON_START : (indicator + 1)
+        (dora_indicator == RED_DRAGON_TILE) ? DRAGON_START : (dora_indicator + 1)
       end
     end
 
-    def count_dora(m, p, s, z, melds, indicator)
-      target = dora_from_indicator(indicator)
+    def count_dora(m, p, s, z, melds, dora_indicator)
+      target = dora_for(dora_indicator)
       Hand.tile_count_by_id(m, p, s, z, target) + Hand.meld_tile_count(melds, target)
     end
 
-    def count_akadora(m, p, s, melds)
-      total = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
+    def count_red_dora(m, p, s, melds)
+      total = Hand.red_dora_count(m) + Hand.red_dora_count(p) + Hand.red_dora_count(s)
       meld_total = Hand.meld_count(melds)
       index = 0
       while index < meld_total
@@ -425,23 +425,23 @@ module PaiCalc
       return 0 if invalid_win_tile
       return 0 if Hand.tile_count_by_id(m, p, s, z, win_tile).zero?
 
-      declared_meld_count = Hand.meld_count(melds)
-      return 0 unless Shanten.agari?(m, p, s, z, declared_meld_count)
+      fixed_meld_count = Hand.meld_count(melds)
+      return 0 unless Shanten.agari?(m, p, s, z, fixed_meld_count)
 
-      scoring_context = build_scoring_context(m, p, s, z, melds, win_tile, context, declared_meld_count)
+      scoring_context = build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
 
       # 1. Kokushi Musou (closed only, mutually exclusive with regular & chiitoitsu)
-      closed_hand = declared_meld_count.zero?
-      if closed_hand && (Shanten.kokushi(m, p, s, z) == AGARI)
+      no_fixed_melds = fixed_meld_count.zero?
+      if no_fixed_melds && (Shanten.kokushi(m, p, s, z) == AGARI)
         return evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
       end
 
-      all_tiles_mask = build_all_tiles_mask(m, p, s, z, melds, declared_meld_count)
+      all_tiles_mask = build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
       best_score = 0
       best_yaku = 0
 
       # 2. Chiitoitsu (closed only; compared against Regular for Ryanpeikou under 高点法)
-      if closed_hand && (Shanten.chiitoitsu(m, p, s, z) == AGARI)
+      if no_fixed_melds && (Shanten.chiitoitsu(m, p, s, z) == AGARI)
         chiitoitsu_yaku = evaluate_chiitoitsu_yaku(all_tiles_mask, scoring_context)
         best_score = score_chiitoitsu_yaku(chiitoitsu_yaku, scoring_context)
         has_yakuman = count_yakuman_bits(chiitoitsu_yaku) > 0
@@ -454,8 +454,8 @@ module PaiCalc
       end
 
       # 3. Regular Hand (4 melds + 1 head) — bounded 3-suit search, zero-alloc
-      if Shanten.regular(m, p, s, z, declared_meld_count) == AGARI
-        base_melds = pack_fixed_melds(melds, declared_meld_count)
+      if Shanten.regular(m, p, s, z, fixed_meld_count) == AGARI
+        base_melds = pack_fixed_melds(melds, fixed_meld_count)
         regular_result = evaluate_regular_hand(
           m, p, s, z, base_melds, all_tiles_mask, scoring_context, score_rank(best_score), result_mode
         )
@@ -466,11 +466,11 @@ module PaiCalc
     end
     private_class_method :resolve_best_hand
 
-    def build_scoring_context(m, p, s, z, melds, win_tile, context, declared_meld_count)
-      raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) + count_akadora(m, p, s, melds)
+    def build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
+      raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) + count_red_dora(m, p, s, melds)
       dora_total = clamp_upper(raw_dora_total, CONTEXT_DORA_MASK)
       chuuren_grade =
-        if declared_meld_count.zero?
+        if fixed_meld_count.zero?
           detect_chuuren(m, p, s, z, win_tile)
         else
           CHUUREN_NONE
@@ -481,7 +481,7 @@ module PaiCalc
       cleared_dora |
         (dora_total << CONTEXT_DORA_SHIFT) |
         ((win_tile & SCORING_WIN_TILE_MASK) << SCORING_WIN_TILE_SHIFT) |
-        ((declared_meld_count & SCORING_MELD_COUNT_MASK) << SCORING_MELD_COUNT_SHIFT) |
+        ((fixed_meld_count & SCORING_MELD_COUNT_MASK) << SCORING_MELD_COUNT_SHIFT) |
         menzen_bit |
         ((chuuren_grade & SCORING_CHUUREN_MASK) << SCORING_CHUUREN_SHIFT)
     end
@@ -495,7 +495,7 @@ module PaiCalc
       pure_thirteen_wait = (Hand.tile_count_by_id(m, p, s, z, win_tile) == 2)
       yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
       yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
-      yaku |= YAKU_CHIHOU if ((scoring_context & CONTEXT_CHIHOU) != 0) && !dealer && tsumo
+      yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
       return yaku if result_mode == RESULT_MODE_YAKU
 
       pack_points(0, 0, count_yakuman_bits(yaku), scoring_context)
@@ -528,15 +528,15 @@ module PaiCalc
       manzu_counts = (m >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
       pinzu_counts = (p >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
       souzu_counts = (s >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
-      honor_counts = (z >> COUNT_SHIFT_BASE) & HONOR_COUNTS_MASK
+      zihai_counts = (z >> COUNT_SHIFT_BASE) & ZIHAI_COUNTS_MASK
 
-      rank_limit = (head_suit == HONOR_OFFSET) ? HONOR_RANK_COUNT : SUIT_RANK_COUNT
+      rank_limit = (head_suit == ZIHAI_OFFSET) ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
       target_counts =
         case head_suit
         when MANZU_OFFSET then manzu_counts
         when PINZU_OFFSET then pinzu_counts
         when SOUZU_OFFSET then souzu_counts
-        else honor_counts
+        else zihai_counts
         end
 
       best_rank = floor_rank
@@ -547,7 +547,7 @@ module PaiCalc
       while rank < rank_limit
         if ((target_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= 2
           candidate_score = evaluate_head_candidate(
-            manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+            manzu_counts, pinzu_counts, souzu_counts, zihai_counts,
             head_suit, rank, base_melds, all_tiles_mask, scoring_context, RESULT_MODE_SCORE
           )
           candidate_rank = score_rank(candidate_score)
@@ -565,19 +565,19 @@ module PaiCalc
 
       # Recompute yaku bitmask once for ONLY the winning head (zero overhead on evaluate!)
       evaluate_head_candidate(
-        manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+        manzu_counts, pinzu_counts, souzu_counts, zihai_counts,
         head_suit, best_head_rank, base_melds, all_tiles_mask, scoring_context, RESULT_MODE_YAKU
       )
     end
     private_class_method :evaluate_regular_hand
 
-    def evaluate_head_candidate(manzu_counts, pinzu_counts, souzu_counts, honor_counts,
+    def evaluate_head_candidate(manzu_counts, pinzu_counts, souzu_counts, zihai_counts,
                                 head_suit, head_rank, base_melds, all_tiles_mask, scoring_context, result_mode)
       pair_delta = 2 << (head_rank * COUNT_BITS)
       remaining_m = subtract_pair_if_suit(manzu_counts, head_suit, MANZU_OFFSET, pair_delta)
       remaining_p = subtract_pair_if_suit(pinzu_counts, head_suit, PINZU_OFFSET, pair_delta)
       remaining_s = subtract_pair_if_suit(souzu_counts, head_suit, SOUZU_OFFSET, pair_delta)
-      remaining_z = subtract_pair_if_suit(honor_counts, head_suit, HONOR_OFFSET, pair_delta)
+      remaining_z = subtract_pair_if_suit(zihai_counts, head_suit, ZIHAI_OFFSET, pair_delta)
 
       best_decomposition_for_head(
         remaining_m, remaining_p, remaining_s, remaining_z,
@@ -597,12 +597,12 @@ module PaiCalc
       manzu_remainder = Hand.suit_total(m) % 3
       pinzu_remainder = Hand.suit_total(p) % 3
       souzu_remainder = Hand.suit_total(s) % 3
-      honor_remainder = Hand.suit_total(z) % 3
+      zihai_remainder = Hand.suit_total(z) % 3
 
-      return MANZU_OFFSET if (manzu_remainder == 2) && (pinzu_remainder | souzu_remainder | honor_remainder).zero?
-      return PINZU_OFFSET if (pinzu_remainder == 2) && (manzu_remainder | souzu_remainder | honor_remainder).zero?
-      return SOUZU_OFFSET if (souzu_remainder == 2) && (manzu_remainder | pinzu_remainder | honor_remainder).zero?
-      return HONOR_OFFSET if (honor_remainder == 2) && (manzu_remainder | pinzu_remainder | souzu_remainder).zero?
+      return MANZU_OFFSET if (manzu_remainder == 2) && (pinzu_remainder | souzu_remainder | zihai_remainder).zero?
+      return PINZU_OFFSET if (pinzu_remainder == 2) && (manzu_remainder | souzu_remainder | zihai_remainder).zero?
+      return SOUZU_OFFSET if (souzu_remainder == 2) && (manzu_remainder | pinzu_remainder | zihai_remainder).zero?
+      return ZIHAI_OFFSET if (zihai_remainder == 2) && (manzu_remainder | pinzu_remainder | souzu_remainder).zero?
 
       NO_HEAD_FOUND
     end
@@ -612,22 +612,22 @@ module PaiCalc
     # and returns the best score (or winning yaku bitmask if result_mode is RESULT_MODE_YAKU).
     def best_decomposition_for_head(remaining_m, remaining_p, remaining_s, remaining_z,
                                     head, base_melds, all_tiles_mask, scoring_context, result_mode)
-      declared_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
-      honor_decomposition = decompose_honors(remaining_z, base_melds, declared_meld_count)
-      return 0 if honor_decomposition == DECOMPOSITION_INVALID
+      fixed_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
+      zihai_decomposition = decompose_zihai(remaining_z, base_melds, fixed_meld_count)
+      return 0 if zihai_decomposition == DECOMPOSITION_INVALID
 
       best_suit_decomposition(
         remaining_m, remaining_p, remaining_s, MANZU_OFFSET,
-        honor_decomposition, head, all_tiles_mask, scoring_context, 0, result_mode
+        zihai_decomposition, head, all_tiles_mask, scoring_context, 0, result_mode
       )
     end
     private_class_method :best_decomposition_for_head
 
-    # Fixed 3-stage suit decomposition search (Manzu -> Pinzu -> Souzu -> HONOR_OFFSET base case)
+    # Fixed 3-stage suit decomposition search (Manzu -> Pinzu -> Souzu -> ZIHAI_OFFSET base case)
     # via argument shifting, keeping nesting shallow with zero heap allocations.
     def best_suit_decomposition(current_suit, next_suit, after_next_suit, suit_offset,
                                 prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, result_mode)
-      if (suit_offset == HONOR_OFFSET) || (current_suit | next_suit | after_next_suit).zero?
+      if (suit_offset == ZIHAI_OFFSET) || (current_suit | next_suit | after_next_suit).zero?
         return 0 unless (prior_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MELD_GOAL
 
         packed_melds = prior_decomposition & DECOMPOSITION_MELDS_MASK
@@ -690,16 +690,16 @@ module PaiCalc
     end
     private_class_method :next_triplet_subset
 
-    # Extracts honors melds (all counts must be 0 or 3) into 9-bit packed format starting at `offset`.
+    # Extracts zihai melds (all counts must be 0 or 3) into 9-bit packed format starting at `offset`.
     # Returns DECOMPOSITION_INVALID (-1) if invalid; otherwise `(new_offset << 40) | packed`.
-    def decompose_honors(honor_counts, packed, offset)
-      return (offset << DECOMPOSITION_COUNT_SHIFT) | packed if honor_counts.zero?
+    def decompose_zihai(zihai_counts, packed, offset)
+      return (offset << DECOMPOSITION_COUNT_SHIFT) | packed if zihai_counts.zero?
 
       rank = 0
-      while rank < HONOR_RANK_COUNT
-        copies = (honor_counts >> (rank * COUNT_BITS)) & COUNT_MASK
+      while rank < ZIHAI_RANK_COUNT
+        copies = (zihai_counts >> (rank * COUNT_BITS)) & COUNT_MASK
         if copies == 3
-          triplet_meld = (HONOR_OFFSET + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
+          triplet_meld = (ZIHAI_OFFSET + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
           packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
         elsif !copies.zero?
@@ -709,7 +709,7 @@ module PaiCalc
       end
       (offset << DECOMPOSITION_COUNT_SHIFT) | packed
     end
-    private_class_method :decompose_honors
+    private_class_method :decompose_zihai
 
     # Returns 7-bit mask of ranks 0..6 in a suit count bitfield that have count >= 3.
     def triples_mask_for_suit(suit_counts)
@@ -782,7 +782,7 @@ module PaiCalc
     # and returns either the highest-scoring packed score or its Yaku bitmask (高点法).
     def best_wait_for_decomposition(packed_melds, head, all_tiles_mask, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
-      declared_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
+      fixed_meld_count = (scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
 
       best_score = 0
@@ -800,7 +800,7 @@ module PaiCalc
         end
       end
 
-      slot_index = declared_meld_count
+      slot_index = fixed_meld_count
       while slot_index < MELD_GOAL
         meld = (packed_melds >> (slot_index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         base = meld & PACKED_MELD_BASE_MASK
@@ -865,8 +865,8 @@ module PaiCalc
 
       yaku = YAKU_CHIITOITSU
       yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
-      yaku |= YAKU_CHIHOU if ((scoring_context & CONTEXT_CHIHOU) != 0) && !dealer && tsumo
-      yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::HONOR_MASK).zero?
+      yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
+      yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::ZIHAI_MASK).zero?
       return yaku if count_yakuman_bits(yaku) > 0
 
       yaku |= situational_yaku_for(scoring_context, true, tsumo)
@@ -880,7 +880,7 @@ module PaiCalc
       sequence_mask = 0
       triplet_mask = 0
       sequence_count = 0
-      concealed_triplet_count = 0
+      closed_triplet_count = 0
       quad_count = 0
 
       index = 0
@@ -894,7 +894,7 @@ module PaiCalc
           sequence_mask |= (1 << base)
         else
           triplet_mask |= (1 << base)
-          concealed_triplet_count += 1 if (meld_type == PACKED_TRIPLET_CLOSED) || (meld_type == PACKED_QUAD_CLOSED)
+          closed_triplet_count += 1 if (meld_type == PACKED_TRIPLET_CLOSED) || (meld_type == PACKED_QUAD_CLOSED)
           quad_count += 1 if (meld_type == PACKED_QUAD_OPEN) || (meld_type == PACKED_QUAD_CLOSED)
         end
         index += 1
@@ -907,7 +907,7 @@ module PaiCalc
 
       yakuman = evaluate_yakuman(
         all_tiles_mask, head, wait_type, scoring_context,
-        concealed_triplet_count, quad_count, dragon_triplets, wind_triplets
+        closed_triplet_count, quad_count, dragon_triplets, wind_triplets
       )
       return yakuman unless yakuman.zero?
 
@@ -917,7 +917,7 @@ module PaiCalc
       seat_wind = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK
 
       yaku = situational_yaku_for(scoring_context, menzen, tsumo)
-      yaku |= yakuhai_yaku_for(triplet_mask, round_wind, seat_wind) unless (triplet_mask & Hand::HONOR_MASK).zero?
+      yaku |= yakuhai_yaku_for(triplet_mask, round_wind, seat_wind) unless (triplet_mask & Hand::ZIHAI_MASK).zero?
 
       pinfu_eligible =
         menzen &&
@@ -935,7 +935,7 @@ module PaiCalc
       sanshoku_doukou = triplet_mask & (triplet_mask >> PINZU_OFFSET) & (triplet_mask >> SOUZU_OFFSET) & SUIT_MASK_9
       yaku |= YAKU_SANSHOKU_DOUKOU unless sanshoku_doukou.zero?
       yaku |= YAKU_TOITOI if sequence_count.zero?
-      yaku |= YAKU_SANANKOU if concealed_triplet_count == 3
+      yaku |= YAKU_SANANKOU if closed_triplet_count == 3
       yaku |= YAKU_SANKANTSU if quad_count == 3
       dragon_head = (head >= DRAGON_START) && (head <= RED_DRAGON_TILE)
       yaku |= YAKU_SHOUSANGEN if (dragon_triplets == 2) && dragon_head
@@ -947,11 +947,11 @@ module PaiCalc
 
     def yakuhai_yaku_for(triplet_mask, round_wind, seat_wind)
       yaku = 0
-      yaku |= YAKU_YAKUHAI_WHITE_DRAGON if (triplet_mask & (1 << WHITE_DRAGON_TILE)) != 0
-      yaku |= YAKU_YAKUHAI_GREEN_DRAGON if (triplet_mask & (1 << GREEN_DRAGON_TILE)) != 0
-      yaku |= YAKU_YAKUHAI_RED_DRAGON   if (triplet_mask & (1 << RED_DRAGON_TILE)) != 0
-      yaku |= YAKU_YAKUHAI_ROUND if (triplet_mask & (1 << (EAST_TILE + round_wind))) != 0
-      yaku |= YAKU_YAKUHAI_SEAT  if (triplet_mask & (1 << (EAST_TILE + seat_wind))) != 0
+      yaku |= YAKU_YAKUHAI_HAKU if (triplet_mask & (1 << WHITE_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_HATSU if (triplet_mask & (1 << GREEN_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_CHUN if (triplet_mask & (1 << RED_DRAGON_TILE)) != 0
+      yaku |= YAKU_YAKUHAI_BAKAZE if (triplet_mask & (1 << (EAST_TILE + round_wind))) != 0
+      yaku |= YAKU_YAKUHAI_JIKAZE if (triplet_mask & (1 << (EAST_TILE + seat_wind))) != 0
       yaku
     end
     private_class_method :yakuhai_yaku_for
@@ -979,16 +979,16 @@ module PaiCalc
     private_class_method :sequence_key_at
 
     def evaluate_yakuman(all_tiles_mask, head, wait_type, scoring_context,
-                         concealed_triplet_count, quad_count, dragon_triplets, wind_triplets)
-      no_declared_melds = ((scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK).zero?
+                         closed_triplet_count, quad_count, dragon_triplets, wind_triplets)
+      no_fixed_melds = ((scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK).zero?
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
       dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
       chuuren_grade = (scoring_context >> SCORING_CHUUREN_SHIFT) & SCORING_CHUUREN_MASK
 
       yakuman = 0
-      yakuman |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo && no_declared_melds
-      yakuman |= YAKU_CHIHOU if ((scoring_context & CONTEXT_CHIHOU) != 0) && !dealer && tsumo && no_declared_melds
-      if concealed_triplet_count == MELD_GOAL
+      yakuman |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo && no_fixed_melds
+      yakuman |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo && no_fixed_melds
+      if closed_triplet_count == MELD_GOAL
         yakuman |= ((wait_type == WAIT_TANKI) ? YAKU_SUUANKOU_TANKI : YAKU_SUUANKOU)
       end
       yakuman |= YAKU_DAISANGEN if dragon_triplets == 3
@@ -998,7 +998,7 @@ module PaiCalc
       elsif (wind_triplets == 3) && wind_head
         yakuman |= YAKU_SHOUSUUSHII
       end
-      yakuman |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::HONOR_MASK).zero?
+      yakuman |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::ZIHAI_MASK).zero?
       yakuman |= YAKU_RYUUIISOU if (all_tiles_mask & ~Hand::GREEN_MASK).zero?
       yakuman |= YAKU_CHINROUTOU if (all_tiles_mask & ~Hand::TERMINAL_MASK).zero?
       yakuman |= YAKU_CHUUREN_9 if chuuren_grade == CHUUREN_PURE_NINE
@@ -1094,7 +1094,7 @@ module PaiCalc
     end
     private_class_method :melds_fu
 
-    # A closed triplet completed by Ron counts as open for fu and concealed-triplet yaku.
+    # A closed triplet completed by Ron counts as open for fu and closed-triplet yaku.
     def effective_meld_type(meld, index, ron_opened_index)
       meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
       ((index == ron_opened_index) && (meld_type == PACKED_TRIPLET_CLOSED)) ? PACKED_TRIPLET_OPEN : meld_type
@@ -1199,7 +1199,7 @@ module PaiCalc
       souzu_present = (all_tiles_mask & (SUIT_MASK_9 << SOUZU_OFFSET)).zero? ? 0 : 1
       return 0 unless (manzu_present + pinzu_present + souzu_present) == 1
 
-      (all_tiles_mask & Hand::HONOR_MASK).zero? ? YAKU_CHINITSU : YAKU_HONITSU
+      (all_tiles_mask & Hand::ZIHAI_MASK).zero? ? YAKU_CHINITSU : YAKU_HONITSU
     end
     private_class_method :flush_yaku_for
 
@@ -1342,10 +1342,10 @@ module PaiCalc
     end
     private_class_method :yakuhai_tile?
 
-    def build_all_tiles_mask(m, p, s, z, melds, declared_meld_count)
+    def build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
       mask = Hand.present_mask(m, p, s, z)
       index = 0
-      while index < declared_meld_count
+      while index < fixed_meld_count
         slot = Hand.meld_slot(melds, index)
         base = Hand.meld_base_tile(slot)
         meld_type = Hand.meld_type(slot)
@@ -1362,17 +1362,17 @@ module PaiCalc
     end
     private_class_method :build_all_tiles_mask
 
-    def pack_fixed_melds(melds, declared_meld_count)
+    def pack_fixed_melds(melds, fixed_meld_count)
       packed = 0
       index = 0
-      while index < declared_meld_count
+      while index < fixed_meld_count
         slot = Hand.meld_slot(melds, index)
         base = Hand.meld_base_tile(slot)
         packed_type =
           case Hand.meld_type(slot)
           when Hand::MELD_CHII then PACKED_SEQUENCE_OPEN
           when Hand::MELD_PON then PACKED_TRIPLET_OPEN
-          when Hand::MELD_ANKAN then PACKED_QUAD_CLOSED
+          when Hand::MELD_CLOSED_QUAD then PACKED_QUAD_CLOSED
           else PACKED_QUAD_OPEN
           end
         packed |= ((base | (packed_type << PACKED_MELD_TYPE_SHIFT)) << (index * PACKED_MELD_BITS))

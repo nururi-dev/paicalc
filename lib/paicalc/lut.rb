@@ -4,11 +4,11 @@ require "digest"
 require "fileutils"
 
 module PaiCalc
-  # Precomputed O(1) Lookup Tables for single-suit and honor-suit shanten DP vectors.
+  # Precomputed O(1) Lookup Tables for single-suit and zihai-suit shanten DP vectors.
   #
   # Sizes:
   #   SUIT_LUT:  5^9 = 1,953,125 Fixnum entries (~15.6 MB) — shared across Manzu, Pinzu, Souzu
-  #   HONOR_LUT: 5^7 =    78,125 Fixnum entries (~0.6 MB)  — for Jihai (East..Red)
+  #   ZIHAI_LUT: 5^7 =    78,125 Fixnum entries (~0.6 MB)  — for zihai (East..Red)
   #
   # Each entry is a single 58-bit positive Fixnum (zero nested arrays / zero child objects):
   #   bits  0..24: 5 lanes x 5 bits -> A[0..4] = min tiles to add for k melds, 0 head (value 0..14)
@@ -20,7 +20,7 @@ module PaiCalc
   # 10-lane 5-bit SWAR (SIMD Within A Register) parallel min.
   module LUT
     SUIT_SIZE = 1_953_125 # 5^9
-    HONOR_SIZE = 78_125   # 5^7
+    ZIHAI_SIZE = 78_125   # 5^7
 
     # --- Shared Lane & Summary Bit Layout (consumed by Shanten) ---
     LANE_BITS = 5
@@ -73,17 +73,17 @@ module PaiCalc
     CACHE_HEADER_BYTES = CACHE_MAGIC.bytesize
     UINT64_BYTES = 8
     CACHE_DIGEST_LENGTH = 12
-    EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + HONOR_SIZE) * UINT64_BYTES)
-    HONOR_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
+    EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + ZIHAI_SIZE) * UINT64_BYTES)
+    ZIHAI_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
 
     private_constant :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
-                     :EXPECTED_CACHE_BYTES, :HONOR_CACHE_OFFSET
+                     :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET
 
     @suit_lut = nil
-    @honor_lut = nil
+    @zihai_lut = nil
     @loaded_from_cache = false
     @build_mutex = Mutex.new
 
@@ -93,12 +93,12 @@ module PaiCalc
         @suit_lut
       end
 
-      def honor_lut
-        build! unless @honor_lut
-        @honor_lut
+      def zihai_lut
+        build! unless @zihai_lut
+        @zihai_lut
       end
 
-      def built? = !@suit_lut.nil? && !@honor_lut.nil?
+      def built? = !@suit_lut.nil? && !@zihai_lut.nil?
 
       def loaded_from_cache? = @loaded_from_cache
 
@@ -120,9 +120,9 @@ module PaiCalc
           return if path && load_from_cache(path)
 
           suit_table = build_suit_table
-          honor_table = build_honor_table
+          zihai_table = build_zihai_table
           @suit_lut = suit_table
-          @honor_lut = honor_table
+          @zihai_lut = zihai_table
           @loaded_from_cache = false
           save_to_cache(path) if path
           nil
@@ -132,7 +132,7 @@ module PaiCalc
       def reset!
         @build_mutex.synchronize do
           @suit_lut = nil
-          @honor_lut = nil
+          @zihai_lut = nil
           @loaded_from_cache = false
         end
       end
@@ -175,9 +175,9 @@ module PaiCalc
         return false unless valid_cache
 
         suit_table = raw.unpack("Q<#{SUIT_SIZE}", offset: CACHE_HEADER_BYTES).freeze
-        honor_table = raw.unpack("Q<#{HONOR_SIZE}", offset: HONOR_CACHE_OFFSET).freeze
+        zihai_table = raw.unpack("Q<#{ZIHAI_SIZE}", offset: ZIHAI_CACHE_OFFSET).freeze
         @suit_lut = suit_table
-        @honor_lut = honor_table
+        @zihai_lut = zihai_table
         @loaded_from_cache = true
         true
       rescue SystemCallError, IOError
@@ -190,7 +190,7 @@ module PaiCalc
         File.open(temp_path, "wb") do |file|
           file.write(CACHE_MAGIC)
           file.write(@suit_lut.pack("Q<*"))
-          file.write(@honor_lut.pack("Q<*"))
+          file.write(@zihai_lut.pack("Q<*"))
         end
         File.rename(temp_path, path)
       rescue SystemCallError, IOError
@@ -205,11 +205,11 @@ module PaiCalc
         table.freeze
       end
 
-      def build_honor_table
-        table = Array.new(HONOR_SIZE, ALL_LANES_INFINITY)
-        seed_honor_exact_states(table)
-        propagate_min_distances!(table, Hand::HONOR_RANK_COUNT, HONOR_SIZE)
-        pack_pairs_and_kinds!(table, Hand::HONOR_RANK_COUNT)
+      def build_zihai_table
+        table = Array.new(ZIHAI_SIZE, ALL_LANES_INFINITY)
+        seed_zihai_exact_states(table)
+        propagate_min_distances!(table, Hand::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
+        pack_pairs_and_kinds!(table, Hand::ZIHAI_RANK_COUNT)
         table.freeze
       end
 
@@ -284,18 +284,18 @@ module PaiCalc
         has_bit2.nobits?(has_low_bits)
       end
 
-      # Enumerates all exact valid multisets of (k triplets, h head) for 7 honors.
-      def seed_honor_exact_states(table)
-        seed_honor_recursive(table, 0, 0, 0, 0)
+      # Enumerates all exact valid multisets of (k triplets, h head) for 7 zihai kinds.
+      def seed_zihai_exact_states(table)
+        seed_zihai_recursive(table, 0, 0, 0, 0)
       end
 
-      def seed_honor_recursive(table, melds_used, start_rank, index, used_mask)
+      def seed_zihai_recursive(table, melds_used, start_rank, index, used_mask)
         no_head_clear_mask = ~(LANE_MASK << (melds_used * LANE_BITS))
         table[index] &= no_head_clear_mask
 
         with_head_clear_mask = ~(LANE_MASK << ((HEAD_LANE_OFFSET + melds_used) * LANE_BITS))
         rank = 0
-        while rank < Hand::HONOR_RANK_COUNT
+        while rank < Hand::ZIHAI_RANK_COUNT
           rank_unused = used_mask.nobits?(1 << rank)
           table[index + (HEAD_TILES * BASE5_WEIGHTS[rank])] &= with_head_clear_mask if rank_unused
           rank += 1
@@ -304,8 +304,8 @@ module PaiCalc
         return if melds_used == MAX_MELDS
 
         rank = start_rank
-        while rank < Hand::HONOR_RANK_COUNT
-          seed_honor_recursive(
+        while rank < Hand::ZIHAI_RANK_COUNT
+          seed_zihai_recursive(
             table,
             melds_used + 1,
             rank + 1,

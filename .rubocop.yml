@@ -30,7 +30,7 @@ Layout/LineLength:
   Max: 120
 
 # Allow explicit grouping parentheses for quick structural recognition
-# (e.g. `(rank == RED_FIVE_RANK) && red_count.positive?`).
+# (e.g. `(rank == RED_DORA_RANK) && red_count.positive?`).
 Style/RedundantParentheses:
   Enabled: false
 

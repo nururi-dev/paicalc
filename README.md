@@ -8,8 +8,8 @@ A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine
 
 - **100% Pure Ruby & Zero Runtime Dependencies**: Uses only Ruby standard library (`digest`, `fileutils`).
 - **Strict Zero Heap Allocation (`alloc = 0`)**: Every hot-path operation (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) allocates `0` Ruby heap objects after YJIT warmup (`GC.stat(:total_allocated_objects)` delta == 0).
-- **Bit-Packed Fixnum Representation**: Each suit (`m`, `p`, `s`, `z`) is a single 55-bit positive Fixnum, and declared melds (`chii`/`pon`/`kan`/`ankan`) fit in a single 56-bit Fixnum. Drawing or discarding a tile is a single integer addition or subtraction.
-- **Exact O(1) Lookup-Table Shanten & SWAR Convolution**: Precomputes full single-suit ($5^9 = 1,953,125$) and honor ($5^7 = 78,125$) minimum-missing-tile tables at startup (automatic ~25 ms on-disk binary cache) and combines suits via branchless 10-lane SWAR min-plus convolution, empty-suit identity skipping, and 3-suit partial-convolution reuse in `Waits`.
+- **Bit-Packed Fixnum Representation**: Each suit (`m`, `p`, `s`, `z`) is a single 55-bit positive Fixnum, and fixed melds (`chii`/`pon`/`open_quad`/`closed_quad`) fit in a single 56-bit Fixnum. A draw (tsumo) or a discard (sutehai) is a single integer addition or subtraction.
+- **Exact O(1) Lookup-Table Shanten & SWAR Convolution**: Precomputes full single-suit ($5^9 = 1,953,125$) and zihai ($5^7 = 78,125$) minimum-missing-tile tables at startup (automatic ~25 ms on-disk binary cache) and combines suits via branchless 10-lane SWAR min-plus convolution, empty-suit identity skipping, and 3-suit partial-convolution reuse in `Waits`.
 - **Riichi Mahjong Scoring with 高点法**: Iterative, zero-recursion decomposition evaluating all yaku, fu, yakuman, and highest-scoring wait interpretations.
 
 ## Benchmark (Ruby 4.0.10 + YJIT, arm64)
@@ -56,7 +56,7 @@ gem install paicalc
 ```console
 $ paicalc 1112345678999m
 Hand:    1112345678999m (13 tiles)
-Shanten: Tenpai (0) [regular=0, chiitoi=4, kokushi=10]
+Shanten: Tenpai (0) [regular=0, chiitoitsu=4, kokushi=10]
 Waits:   123456789m (9 kinds, 23 tiles)
 Time:    calc=232.0 µs (boot=25.87 ms/cache, YJIT=on)
 
@@ -68,7 +68,7 @@ Time:    calc=2.65 ms (boot=24.33 ms/cache, YJIT=on)
 
 $ paicalc --no-cache 23456m234p678s11z
 Hand:    23456m234p678s11z (13 tiles)
-Shanten: Tenpai (0) [regular=0, chiitoi=5, kokushi=11]
+Shanten: Tenpai (0) [regular=0, chiitoitsu=5, kokushi=11]
 Waits:   147m (3 kinds, 11 tiles)
 Time:    calc=240.0 µs (boot=722.36 ms/built, YJIT=on)
 
@@ -95,10 +95,10 @@ waits = PaiCalc::Waits.waits_mask(m, p, s, z)
 PaiCalc::Hand.format_mask(waits) # => "147m"
 PaiCalc::Waits.tenpai?(m, p, s, z) # => true
 
-# 4-tile self-exhaustion with own melds/ankan -> excluded from waits (noten if none remain)
+# 4-tile self-exhaustion with own melds/closed quads -> excluded from waits (noten if none remain)
 m2, p2, s2, z2 = PaiCalc::Hand.parse("13m123456p11s")
-ankan_2m = PaiCalc::Hand.add_meld(0, PaiCalc::Hand::MELD_ANKAN, 1, 0, 0)
-PaiCalc::Waits.tenpai?(m2, p2, s2, z2, ankan_2m) # => false
+closed_quad_2m = PaiCalc::Hand.add_meld(0, PaiCalc::Hand::MELD_CLOSED_QUAD, 1, 0, 0)
+PaiCalc::Waits.tenpai?(m2, p2, s2, z2, closed_quad_2m) # => false
 
 # 3. O(1) Furiten check
 discards = PaiCalc::Furiten.record_tile(0, 8) # discarded 9m
@@ -121,7 +121,7 @@ PaiCalc::Scoring.total_points(result) # => 2700
 
 | Rule | Behavior |
 |---|---|
-| 4-tile exhaustion (own hand + own melds/ankan) | Excluded from waits/ukeire; noten if no other wait remains |
+| 4-tile exhaustion (own hand + own melds/closed quads) | Excluded from waits/effective tiles; noten if no other wait remains |
 | Empty-wall tenpai (空テン / karaten) | Remains tenpai when 4 copies are only visible in opponents' rivers/melds or dora indicators |
 | Kuitan (open Tanyao) | Enabled |
 | Open Pinfu-shape (喰い平和形) | 30 fu |

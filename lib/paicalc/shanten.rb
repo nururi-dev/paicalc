@@ -93,21 +93,21 @@ module PaiCalc
 
     module_function
 
-    # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when open_melds == 0).
-    def calculate(m, p, s, z, open_melds = 0)
+    # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_melds == 0).
+    def calculate(m, p, s, z, fixed_melds = 0)
       suit_lut = LUT.suit_lut
-      honor_lut = LUT.honor_lut
+      zihai_lut = LUT.zihai_lut
 
       manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
       pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
       souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
-      honor_entry = z.zero? ? 0 : honor_lut[z & INDEX_MASK]
+      zihai_entry = z.zero? ? 0 : zihai_lut[z & INDEX_MASK]
 
-      best = regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, MAX_MELDS - open_melds)
-      skip_special_hands = (open_melds > 0) || (best == AGARI)
+      best = regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, zihai_entry, MAX_MELDS - fixed_melds)
+      skip_special_hands = (fixed_melds > 0) || (best == AGARI)
       return best if skip_special_hands
 
-      chiitoitsu_packed = chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+      chiitoitsu_packed = chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, zihai_entry)
       chiitoitsu_shanten = chiitoitsu_shanten_from_counts(
         chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT,
         chiitoitsu_packed & CHIITOITSU_KINDS_MASK
@@ -115,7 +115,7 @@ module PaiCalc
       best = chiitoitsu_shanten if chiitoitsu_shanten < best
       return AGARI if best == AGARI
 
-      kokushi_packed = kokushi_counts(m, p, s, honor_entry)
+      kokushi_packed = kokushi_counts(m, p, s, zihai_entry)
       kokushi_shanten = kokushi_shanten_from_counts(
         kokushi_packed & KOKUSHI_KINDS_MASK,
         kokushi_packed >> KOKUSHI_PAIRS_SHIFT
@@ -126,40 +126,40 @@ module PaiCalc
     end
 
     # Computes exact regular (4 melds + 1 head) shanten only.
-    def regular(m, p, s, z, open_melds = 0)
+    def regular(m, p, s, z, fixed_melds = 0)
       suit_lut = LUT.suit_lut
-      honor_lut = LUT.honor_lut
+      zihai_lut = LUT.zihai_lut
 
       regular_from_entries(
         m.zero? ? 0 : suit_lut[m & INDEX_MASK],
         p.zero? ? 0 : suit_lut[p & INDEX_MASK],
         s.zero? ? 0 : suit_lut[s & INDEX_MASK],
-        z.zero? ? 0 : honor_lut[z & INDEX_MASK],
-        MAX_MELDS - open_melds
+        z.zero? ? 0 : zihai_lut[z & INDEX_MASK],
+        MAX_MELDS - fixed_melds
       )
     end
 
     # Computes exact Chiitoitsu (7 distinct pairs) shanten.
     def chiitoitsu(m, p, s, z)
       suit_lut = LUT.suit_lut
-      honor_lut = LUT.honor_lut
+      zihai_lut = LUT.zihai_lut
 
       packed = chiitoitsu_counts(
         suit_lut[m & INDEX_MASK],
         suit_lut[p & INDEX_MASK],
         suit_lut[s & INDEX_MASK],
-        honor_lut[z & INDEX_MASK]
+        zihai_lut[z & INDEX_MASK]
       )
       chiitoitsu_shanten_from_counts(packed >> CHIITOITSU_PAIRS_SHIFT, packed & CHIITOITSU_KINDS_MASK)
     end
 
     # Computes exact Kokushi Musou (13 orphans) shanten.
     def kokushi(m, p, s, z)
-      packed = kokushi_counts(m, p, s, LUT.honor_lut[z & INDEX_MASK])
+      packed = kokushi_counts(m, p, s, LUT.zihai_lut[z & INDEX_MASK])
       kokushi_shanten_from_counts(packed & KOKUSHI_KINDS_MASK, packed >> KOKUSHI_PAIRS_SHIFT)
     end
 
-    def agari?(m, p, s, z, open_melds = 0) = calculate(m, p, s, z, open_melds) == AGARI
+    def agari?(m, p, s, z, fixed_melds = 0) = calculate(m, p, s, z, fixed_melds) == AGARI
 
     # --- Internal Zero-Allocation Combinators (shared with Waits) ---
 
@@ -177,15 +177,15 @@ module PaiCalc
     end
 
     # Packs chiitoitsu (kinds in bits 0..5, pairs in bits 6..11) into one Fixnum (0-alloc).
-    def chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+    def chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, zihai_entry)
       pairs = ((manzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
               ((pinzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
               ((souzu_entry >> PAIRS_SHIFT) & SUMMARY_MASK) +
-              ((honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK)
+              ((zihai_entry >> PAIRS_SHIFT) & SUMMARY_MASK)
       kinds = ((manzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
               ((pinzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
               ((souzu_entry >> KINDS_SHIFT) & SUMMARY_MASK) +
-              ((honor_entry >> KINDS_SHIFT) & SUMMARY_MASK)
+              ((zihai_entry >> KINDS_SHIFT) & SUMMARY_MASK)
       kinds | (pairs << CHIITOITSU_PAIRS_SHIFT)
     end
 
@@ -200,9 +200,9 @@ module PaiCalc
     end
 
     # Packs kokushi (non_simple_kinds in bits 0..3, orphan_pairs in bits 4..7) into one Fixnum (0-alloc).
-    def kokushi_counts(m, p, s, honor_entry)
-      kinds = (honor_entry >> KINDS_SHIFT) & SUMMARY_MASK
-      pairs = (honor_entry >> PAIRS_SHIFT) & SUMMARY_MASK
+    def kokushi_counts(m, p, s, zihai_entry)
+      kinds = (zihai_entry >> KINDS_SHIFT) & SUMMARY_MASK
+      pairs = (zihai_entry >> PAIRS_SHIFT) & SUMMARY_MASK
 
       count = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
       if count > 0
@@ -245,18 +245,18 @@ module PaiCalc
 
     # Combines up to 4 precomputed LUT entries using the 50-bit packed lane format (ZERO allocations).
     # Empty suits are passed as 0 and skipped directly because an empty suit is an exact identity
-    # element for convolution across all SUIT_LUT and HONOR_LUT entries.
-    def regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, honor_entry, required_melds)
-      return min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry) - 1 if required_melds.zero?
-      return regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds) if souzu_entry.zero?
+    # element for convolution across all SUIT_LUT and ZIHAI_LUT entries.
+    def regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, zihai_entry, required_melds)
+      return min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, zihai_entry) - 1 if required_melds.zero?
+      return regular_without_souzu(manzu_entry, pinzu_entry, zihai_entry, required_melds) if souzu_entry.zero?
 
       merged =
-        if honor_entry.zero?
+        if zihai_entry.zero?
           manzu_entry
         elsif manzu_entry.zero?
-          honor_entry
+          zihai_entry
         else
-          convolve_entries(honor_entry, manzu_entry, required_melds)
+          convolve_entries(zihai_entry, manzu_entry, required_melds)
         end
 
       unless pinzu_entry.zero?
@@ -392,25 +392,25 @@ module PaiCalc
 
     # --- Private Zero-Allocation DP Combinators ---
 
-    def regular_without_souzu(manzu_entry, pinzu_entry, honor_entry, required_melds)
+    def regular_without_souzu(manzu_entry, pinzu_entry, zihai_entry, required_melds)
       if pinzu_entry.zero?
-        if honor_entry.zero?
+        if zihai_entry.zero?
           return (required_melds * TILES_PER_MELD) + EMPTY_HEAD_MISSING - 1 if manzu_entry.zero?
 
           return single_suit_shanten(manzu_entry, required_melds)
         end
-        return single_suit_shanten(honor_entry, required_melds) if manzu_entry.zero?
+        return single_suit_shanten(zihai_entry, required_melds) if manzu_entry.zero?
 
-        return min_missing_for_final_entry(honor_entry, manzu_entry, required_melds) - 1
+        return min_missing_for_final_entry(zihai_entry, manzu_entry, required_melds) - 1
       end
 
       merged =
-        if honor_entry.zero?
+        if zihai_entry.zero?
           manzu_entry
         elsif manzu_entry.zero?
-          honor_entry
+          zihai_entry
         else
-          convolve_entries(honor_entry, manzu_entry, required_melds)
+          convolve_entries(zihai_entry, manzu_entry, required_melds)
         end
 
       if merged.zero?
@@ -421,10 +421,10 @@ module PaiCalc
     end
     private_class_method :regular_without_souzu
 
-    def min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, honor_entry)
+    def min_missing_for_head_only(manzu_entry, pinzu_entry, souzu_entry, zihai_entry)
       best = EMPTY_HEAD_MISSING
-      unless honor_entry.zero?
-        candidate = (honor_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
+      unless zihai_entry.zero?
+        candidate = (zihai_entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
         best = candidate if candidate < best
       end
       unless manzu_entry.zero?

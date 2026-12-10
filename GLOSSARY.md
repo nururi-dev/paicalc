@@ -23,7 +23,7 @@
 | 萬子 | マンズ | manzu | characters | `manzu` / `m` | 4 スートの 1 つ。`m` は MPSZ 表記および引数略記に限定 |
 | 筒子 | ピンズ | pinzu | circles / dots | `pinzu` / `p` | 4 スートの 1 つ。`p` は MPSZ 表記および引数略記に限定 |
 | 索子 | ソウズ | souzu | bamboos | `souzu` / `s` | 4 スートの 1 つ。`s` は MPSZ 表記および引数略記に限定 |
-| 字牌 | ジハイ | zihai | honors | `zihai` / `z` | 4 スートの 1 つ。`z` は MPSZ および引数略記に限定。現行コードでは `honor` が残存（整理対象） |
+| 字牌 | ジハイ | zihai | honors | `zihai` / `z` | 4 スートの 1 つ。`z` は MPSZ および引数略記に限定 |
 | 中張牌 | チュンチャンパイ | chunchanpai | simples | `simple` | 数牌の 2〜8 |
 | 老頭牌 | ロウトウパイ | routoupai | terminals | `terminal` | 数牌の 1・9（字牌を含まない） |
 | 幺九牌 | ヤオチュウハイ | yaochuuhai | non-simples | `non_simple` | 老頭牌と字牌の和集合 |
@@ -37,9 +37,9 @@
 | 發 | ハツ | hatsu | green dragon | `green_dragon` | 牌種識別子として英語を使用（役名では `yakuhai_hatsu`） |
 | 中 | チュン | chun | red dragon | `red_dragon` | 牌種識別子として英語を使用（役名では `yakuhai_chun`） |
 | 宝牌 | ドラ | dora | | `dora` | 漢字は中国麻雀表記。日常は「ドラ」 |
-| ドラ表示牌 | ドラヒョウジハイ | dora hyoujihai | dora indicator | `dora_indicator` | ドラそのものと混同しない。現行コードでは `indicator` が残存（整理対象） |
+| ドラ表示牌 | ドラヒョウジハイ | dora hyoujihai | dora indicator | `dora_indicator` | ドラそのものと混同しない |
 | 裏ドラ | ウラドラ | ura dora | | `ura_dora` | |
-| 赤ドラ | アカドラ | akadora | red dora / red five | `red_dora` | 赤 5 のドラ牌。現行コードでは `red_five` / `akadora` が併存（整理対象） |
+| 赤ドラ | アカドラ | akadora | red dora / red five | `red_dora` | 赤 5 のドラ牌 |
 
 ---
 
@@ -48,20 +48,20 @@
 | 用語 | カナ | ローマ字 | 英語 | コード表記 | 備考 |
 |---|---|---|---|---|---|
 | 手牌 | テハイ | tehai | hand | `hand` | プレイヤーが持つ牌すべて（純手牌 ＋ 副露面子） |
-| 純手牌 | ジュンテハイ | juntehai | standing tiles | `standing_tiles` | 手元に立ててある未副露の牌（副露面子を含まない）。現行コードでは `closed_hand` が残存（整理対象） |
+| 純手牌 | ジュンテハイ | juntehai | standing tiles | `standing_tiles` | 手元に立ててある未副露の牌（副露面子を含まない） |
 | 面子 | メンツ | mentsu | meld | `meld` | 和了形を構成する 3 枚（槓子は 4 枚）の組 |
-| 副露面子 | フウロメンツ | fuuro mentsu | fixed meld | `fixed_meld` | 副露により卓上に固定された面子（暗槓を含む）。明面子（吃・碰・明槓）と暗面子（暗槓）に大別。現行コードでは `declared_meld` が残存（整理対象） |
+| 副露面子 | フウロメンツ | fuuro mentsu | fixed meld | `fixed_meld` | 副露により卓上に固定された面子（暗槓を含む）。明面子（吃・碰・明槓）と暗面子（暗槓）に大別 |
 | 明面子 | ミンメンツ | minmentsu | open meld | `open_meld` | 吃・碰・明槓による明順子・明刻・明槓、およびロン和了で完成した明刻 |
 | 暗面子 | アンメンツ | anmentsu | closed meld | `closed_meld` | 純手牌内の暗順子・暗刻、および副露面子としての暗槓 |
 | 順子 | シュンツ | shuntsu | sequence | `sequence` | 同種数牌の連続 3 枚 |
 | 暗順子 | アンシュンツ | anshuntsu | closed sequence | `closed_sequence` | 純手牌内で揃えた順子 |
 | 明順子 | ミンシュンツ | minshuntsu | open sequence | `open_sequence` | 吃により完成した順子 |
 | 刻子 | コウツ | koutsu | triplet | `triplet` | 同種牌 3 枚の組 |
-| 暗刻 | アンコウ | ankou | closed triplet | `closed_triplet` | 純手牌内で揃えた刻子。明刻 (`open_triplet`) と対称。現行コードでは `concealed_triplet` が残存（整理対象） |
+| 暗刻 | アンコウ | ankou | closed triplet | `closed_triplet` | 純手牌内で揃えた刻子。明刻 (`open_triplet`) と対称 |
 | 明刻 | ミンコウ | minkou | open triplet | `open_triplet` | 碰または双碰待ちロン和了で完成した刻子 |
 | 槓子 | カンツ | kantsu | quad | `quad` | 同種牌 4 枚の槓 |
-| 暗槓 | アンカン | ankan | closed quad | `closed_quad` | 手牌の 4 枚で宣言する槓。副露面子 (`fixed_meld`) のうちの暗面子 (`closed_meld`) にあたり、門前を維持する。現行コードでは `ankan` が残存（整理対象） |
-| 明槓 | ミンカン | minkan | open quad | `open_quad` | 副露による明面子の槓。大明槓・加槓（小明槓）は点数計算上同一のため本プロジェクトでは区別しない（現行コードでは `daiminkan` / `kakan` が残存・整理対象） |
+| 暗槓 | アンカン | ankan | closed quad | `closed_quad` | 手牌の 4 枚で宣言する槓。副露面子 (`fixed_meld`) のうちの暗面子 (`closed_meld`) にあたり、門前を維持する |
+| 明槓 | ミンカン | minkan | open quad | `open_quad` | 副露による明面子の槓。大明槓・加槓（小明槓）は点数計算上同一のため本プロジェクトでは区別しない |
 | 対子 | トイツ | toitsu | pair | `pair` | 同種牌 2 枚の組。雀頭 (`head`) と区別する |
 | 雀頭 | ジャントウ | jantou | head | `head` | 通常和了形における頭 1 組。対子 (`pair`) と区別する |
 | 吃 | チー | chii | | `chii` | 上家の打牌で明順子を作る副露 |
@@ -92,8 +92,8 @@
 | 嵌張待ち | カンチャンマチ | kanchan | middle wait | `kanchan` | 例: 13 に対する 2 待ち |
 | 辺張待ち | ペンチャンマチ | penchan | edge wait | `penchan` | 12 の 3 待ち、または 89 の 7 待ち |
 | 単騎待ち | タンキマチ | tanki | single wait | `tanki` | 雀頭を完成させる待ち |
-| 有効牌 | ユウコウハイ | yuukouhai | effective tiles | `effective_tiles` | 引くと向聴数が下がる牌の集合。現行コードでは `ukeire_mask` が残存（整理対象） |
-| 受け入れ | ウケイレ | ukeire | acceptances | `acceptances` | 有効牌の残枚数（受け入れの広さ）。現行コードでは `ukeire` / `live_tile_count` が残存（整理対象） |
+| 有効牌 | ユウコウハイ | yuukouhai | effective tiles | `effective_tiles` | 引くと向聴数が下がる牌の集合 |
+| 受け入れ | ウケイレ | ukeire | acceptances | `acceptances` | 有効牌の残枚数（受け入れの広さ） |
 | 捨て牌 | ステハイ | sutehai | discard | `discard` | 手牌から切った牌 |
 | 河 | カワ | kawa | river | `river` | 捨て牌が並ぶ場 |
 | 振聴 | フリテン | furiten | | `furiten` | ロン和了できない状態 |
@@ -145,17 +145,17 @@
 | 平和 | ピンフ | pinfu | | `pinfu` | |
 | 断幺九 | タンヤオチュウ / タンヤオ | tanyao | all simples | `tanyao` | |
 | 一盃口 | イーペーコー | iipeikou | pure double sequence | `iipeikou` | |
-| 役牌（白） | ヤクハイ（ハク） | yakuhai (haku) | white dragon | `yakuhai_haku` | 現行コードでは `yakuhai_white_dragon` が残存（整理対象） |
-| 役牌（發） | ヤクハイ（ハツ） | yakuhai (hatsu) | green dragon | `yakuhai_hatsu` | 現行コードでは `yakuhai_green_dragon` が残存（整理対象） |
-| 役牌（中） | ヤクハイ（チュン） | yakuhai (chun) | red dragon | `yakuhai_chun` | 現行コードでは `yakuhai_red_dragon` が残存（整理対象） |
-| 場風牌 | バカゼハイ | bakazehai | round wind | `yakuhai_bakaze` | 現行コードでは `yakuhai_round` が残存（整理対象） |
-| 自風牌 | ジカゼハイ | jikazehai | seat wind | `yakuhai_jikaze` | 現行コードでは `yakuhai_seat` が残存（整理対象） |
+| 役牌（白） | ヤクハイ（ハク） | yakuhai (haku) | white dragon | `yakuhai_haku` | |
+| 役牌（發） | ヤクハイ（ハツ） | yakuhai (hatsu) | green dragon | `yakuhai_hatsu` | |
+| 役牌（中） | ヤクハイ（チュン） | yakuhai (chun) | red dragon | `yakuhai_chun` | |
+| 場風牌 | バカゼハイ | bakazehai | round wind | `yakuhai_bakaze` | |
+| 自風牌 | ジカゼハイ | jikazehai | seat wind | `yakuhai_jikaze` | |
 | 嶺上開花 | リンシャンカイホウ | rinshan kaihou | after a kan | `rinshan` | |
 | 槍槓 | チャンカン | chankan | robbing a kan | `chankan` | |
 | 海底摸月 | ハイテイモユエ / ハイテイ | haitei moyue | under the sea | `haitei` | 最終自摸牌による和了 |
 | 河底撈魚 | ホウテイラオユイ / ホウテイ | houtei raoyui | under the river | `houtei` | 最終打牌によるロン和了 |
 | 両立直 | ダブルリーチ | daburu riichi | double riichi | `double_riichi` | 表示名は「ダブル立直」 |
-| 七対子 | チートイツ | chiitoitsu | seven pairs | `chiitoitsu` | 現行 CLI 出力では `chiitoi` が残存（整理対象） |
+| 七対子 | チートイツ | chiitoitsu | seven pairs | `chiitoitsu` | |
 | 混全帯幺九 | ホンチャンタイヤオチュウ / チャンタ | chanta | half outside hand | `chanta` | |
 | 一気通貫 | イッキツウカン / イッツー | ikkitsuukan / ittsuu | pure straight | `ittsuu` | |
 | 三色同順 | サンショクドウジュン | sanshoku doujun | mixed triple sequence | `sanshoku_doujun` | |
@@ -190,4 +190,4 @@
 | 純正九蓮宝燈 | ジュンセイチューレンポウトウ | junsei chuuren poutou | pure nine gates | `chuuren_9` | |
 | 四槓子 | スーカンツ | suukantsu | four quads | `suukantsu` | |
 | 天和 | テンホウ | tenhou | blessing of heaven | `tenhou` | |
-| 地和 | チーホウ | chiihou | blessing of earth | `chiihou` | 現行コードでは `chihou` が残存（整理対象） |
+| 地和 | チーホウ | chiihou | blessing of earth | `chiihou` | |

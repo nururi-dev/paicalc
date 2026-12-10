@@ -32,6 +32,14 @@ class CliTest < Minitest::Test
     assert_includes stdout, "Waits:   123456789m (9 kinds, 23 tiles)"
   end
 
+  def test_iishanten_hand_shows_effective_tiles
+    stdout, stderr, status = run_cli("123m459p78s11122z")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "Shanten: 1 [regular=1, chiitoitsu=4, kokushi=8]"
+    assert_includes stdout, "Effective tiles: 36p69s (4 kinds, 16 tiles)"
+  end
+
   def test_discard_candidates_output
     stdout, stderr, status = run_cli("23456m234p678s112z")
     assert_predicate status, :success?
@@ -64,7 +72,7 @@ class CliTest < Minitest::Test
     assert_includes stdout, "Waits:   3z (1 kind, 3 tiles)"
   end
 
-  def test_ankan_self_exhaustion_excludes_wait
+  def test_closed_quad_self_exhaustion_excludes_wait
     stdout, stderr, status = run_cli("-c", "2222m", "13m123456p11s")
     assert_predicate status, :success?
     assert_equal "", stderr
@@ -72,7 +80,7 @@ class CliTest < Minitest::Test
     assert_includes stdout, "Waits:   none (0 kinds, 0 tiles)"
   end
 
-  def test_discard_candidate_with_no_ukeire_shows_none
+  def test_discard_candidate_with_no_effective_tiles_shows_none
     stdout, stderr, status = run_cli("-c", "2222m", "13m123456p11s1z")
     assert_predicate status, :success?
     assert_equal "", stderr

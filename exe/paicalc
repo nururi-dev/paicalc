@@ -17,8 +17,8 @@ module PaiCalc
     MAX_MELDS = Hand::MAX_MELDS
     TILES_PER_MELD = Hand::TILES_PER_MELD
     STANDARD_HAND_TILES = (MAX_MELDS * TILES_PER_MELD) + Hand::HEAD_TILES
-    CLOSED_HAND_TENPAI_MOD = 1
-    CLOSED_HAND_DISCARD_MOD = 2
+    STANDING_TILES_TENPAI_MOD = 1
+    STANDING_TILES_DISCARD_MOD = 2
     SEQUENCE_BIT_PATTERN = 0b111
     SEQUENCE_MAX_START_RANK = Hand::SEQUENCE_MAX_START_RANK
     TRIPLET_TILES = Hand::TRIPLET_TILES
@@ -66,7 +66,7 @@ module PaiCalc
           opts.on("-o", "--open-melds MELD[,...]", String, "Open meld(s): chii/pon/kan (e.g. 123p,333s)") do |value|
             append_meld_tokens!(options[:open_melds], value)
           end
-          opts.on("-c", "--closed-melds MELD[,...]", String, "Closed meld(s): ankan (e.g. 4444m)") do |value|
+          opts.on("-c", "--closed-melds MELD[,...]", String, "Closed meld(s): closed quad (e.g. 4444m)") do |value|
             append_meld_tokens!(options[:closed_melds], value)
           end
           opts.on("--no-cache", "Ignore and bypass the on-disk LUT binary cache") do
@@ -105,7 +105,7 @@ module PaiCalc
       end
       closed_tokens.each do |token|
         base_tile, red_count = parse_closed_meld_token(token)
-        packed_melds = Hand.add_meld(packed_melds, Hand::MELD_ANKAN, base_tile, red_count)
+        packed_melds = Hand.add_meld(packed_melds, Hand::MELD_CLOSED_QUAD, base_tile, red_count)
       end
 
       [packed_melds, build_meld_labels(open_tokens, closed_tokens)]
@@ -118,7 +118,7 @@ module PaiCalc
       if (kind_count == 1) && (total == TRIPLET_TILES)
         [Hand::MELD_PON, present.bit_length - 1, red_count]
       elsif (kind_count == 1) && (total == QUAD_TILES)
-        [Hand::MELD_DAIMINKAN, present.bit_length - 1, red_count]
+        [Hand::MELD_OPEN_QUAD, present.bit_length - 1, red_count]
       elsif (kind_count == CHII_KIND_COUNT) && (total == TILES_PER_MELD) && valid_sequence_mask?(present)
         [Hand::MELD_CHII, present.bit_length - CHII_KIND_COUNT, red_count]
       else
@@ -141,14 +141,14 @@ module PaiCalc
       total = Hand.total_tiles(m, p, s, z)
       present = Hand.present_mask(m, p, s, z)
       kind_count = present.to_s(2).count("1")
-      red_count = Hand.red_five_count(m) + Hand.red_five_count(p) + Hand.red_five_count(s)
+      red_count = Hand.red_dora_count(m) + Hand.red_dora_count(p) + Hand.red_dora_count(s)
       [total, present, kind_count, red_count]
     end
     private_class_method :meld_token_shape
 
     def valid_sequence_mask?(present)
       base_tile = present.bit_length - CHII_KIND_COUNT
-      return false if (base_tile.negative?) || (base_tile >= Hand::HONOR_OFFSET)
+      return false if (base_tile.negative?) || (base_tile >= Hand::ZIHAI_OFFSET)
       return false if (base_tile % Hand::SUIT_RANK_COUNT) > SEQUENCE_MAX_START_RANK
 
       present == (SEQUENCE_BIT_PATTERN << base_tile)
@@ -254,10 +254,10 @@ module PaiCalc
       return [] if shanten == AGARI
 
       tile_mod = total_tiles % TILES_PER_MELD
-      if tile_mod == CLOSED_HAND_DISCARD_MOD
+      if tile_mod == STANDING_TILES_DISCARD_MOD
         discard_candidate_lines(m, p, s, z, packed_melds, shanten)
-      elsif tile_mod == CLOSED_HAND_TENPAI_MOD
-        [waits_or_ukeire_line(m, p, s, z, packed_melds, shanten)]
+      elsif tile_mod == STANDING_TILES_TENPAI_MOD
+        [waits_or_effective_tiles_line(m, p, s, z, packed_melds, shanten)]
       else
         []
       end
@@ -276,25 +276,25 @@ module PaiCalc
       regular = Shanten.regular(m, p, s, z, 0)
       chiitoitsu = Shanten.chiitoitsu(m, p, s, z)
       kokushi = Shanten.kokushi(m, p, s, z)
-      "#{label} [regular=#{regular}, chiitoi=#{chiitoitsu}, kokushi=#{kokushi}]"
+      "#{label} [regular=#{regular}, chiitoitsu=#{chiitoitsu}, kokushi=#{kokushi}]"
     end
     private_class_method :format_shanten
 
-    def waits_or_ukeire_line(m, p, s, z, packed_melds, shanten)
+    def waits_or_effective_tiles_line(m, p, s, z, packed_melds, shanten)
       mask =
         if shanten == TENPAI
           Waits.waits_mask(m, p, s, z, packed_melds)
         else
-          Waits.ukeire_mask(m, p, s, z, packed_melds)
+          Waits.effective_tiles_mask(m, p, s, z, packed_melds)
         end
-      live_count = Waits.live_tile_count(mask, m, p, s, z, 0, 0, 0, 0, packed_melds)
+      acceptances = Waits.acceptances(mask, m, p, s, z, 0, 0, 0, 0, packed_melds)
       kind_count = Waits.popcount(mask)
-      heading = (shanten == TENPAI) ? "Waits:" : "Ukeire:"
+      heading = (shanten == TENPAI) ? "Waits:" : "Effective tiles:"
       kind_noun = noun_for_count(kind_count, "kind", "kinds")
-      tile_noun = noun_for_count(live_count, "tile", "tiles")
-      format("%-8s %s (%d %s, %d %s)", heading, format_tile_mask(mask), kind_count, kind_noun, live_count, tile_noun)
+      tile_noun = noun_for_count(acceptances, "tile", "tiles")
+      format("%-8s %s (%d %s, %d %s)", heading, format_tile_mask(mask), kind_count, kind_noun, acceptances, tile_noun)
     end
-    private_class_method :waits_or_ukeire_line
+    private_class_method :waits_or_effective_tiles_line
 
     def format_tile_mask(mask)
       mask.zero? ? EMPTY_MASK_LABEL : Hand.format_mask(mask)
@@ -307,9 +307,9 @@ module PaiCalc
       heading = (shanten == TENPAI) ? "Tenpai discards:" : "Best discards:"
       lines = [heading]
       rows.each do |row|
-        live_count = row[:live_count]
-        tile_noun = noun_for_count(live_count, "tile", "tiles")
-        lines << format("  打 %-3s -> %2d %s (%s)", row[:tile], live_count, tile_noun, row[:ukeire])
+        acceptances = row[:acceptances]
+        tile_noun = noun_for_count(acceptances, "tile", "tiles")
+        lines << format("  打 %-3s -> %2d %s (%s)", row[:tile], acceptances, tile_noun, row[:effective_tiles])
       end
       lines
     end
@@ -326,15 +326,15 @@ module PaiCalc
         next unless discards_mask.anybits?(1 << tile_id)
 
         next_m, next_p, next_s, next_z = remove_tile_by_id(m, p, s, z, tile_id)
-        ukeire_mask = Waits.ukeire_mask(next_m, next_p, next_s, next_z, packed_melds)
+        effective_tiles_mask = Waits.effective_tiles_mask(next_m, next_p, next_s, next_z, packed_melds)
         rows << {
           tile_id: tile_id,
           tile: Hand.tile_name(tile_id),
-          live_count: Waits.live_tile_count(ukeire_mask, m, p, s, z, 0, 0, 0, 0, packed_melds),
-          ukeire: format_tile_mask(ukeire_mask)
+          acceptances: Waits.acceptances(effective_tiles_mask, m, p, s, z, 0, 0, 0, 0, packed_melds),
+          effective_tiles: format_tile_mask(effective_tiles_mask)
         }
       end
-      rows.sort_by { |row| [-row[:live_count], row[:tile_id]] }
+      rows.sort_by { |row| [-row[:acceptances], row[:tile_id]] }
     end
     private_class_method :build_discard_rows
 
@@ -343,10 +343,10 @@ module PaiCalc
         [Hand.remove_tile(m, tile_id), p, s, z]
       elsif tile_id < Hand::SOUZU_OFFSET
         [m, Hand.remove_tile(p, tile_id - Hand::PINZU_OFFSET), s, z]
-      elsif tile_id < Hand::HONOR_OFFSET
+      elsif tile_id < Hand::ZIHAI_OFFSET
         [m, p, Hand.remove_tile(s, tile_id - Hand::SOUZU_OFFSET), z]
       else
-        [m, p, s, Hand.remove_tile(z, tile_id - Hand::HONOR_OFFSET)]
+        [m, p, s, Hand.remove_tile(z, tile_id - Hand::ZIHAI_OFFSET)]
       end
     end
     private_class_method :remove_tile_by_id

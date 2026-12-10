@@ -49,13 +49,13 @@ class ZeroAllocTest < Minitest::Test
     assert_zero_allocations("Hand bitwise ops") do
       updated_m = Hand.add_tile(m, TILE_4M)
       updated_m = Hand.remove_tile(updated_m, TILE_4M)
-      updated_m = Hand.add_red_five(updated_m)
-      updated_m = Hand.remove_red_five(updated_m)
+      updated_m = Hand.add_red_dora(updated_m)
+      updated_m = Hand.remove_red_dora(updated_m)
       Hand.tile_count(updated_m, TILE_5M)
       Hand.tile_count_by_id(updated_m, p, s, z, TILE_5M)
       Hand.suit_total(updated_m)
       Hand.suit_index(updated_m)
-      Hand.red_five_count(updated_m)
+      Hand.red_dora_count(updated_m)
       Hand.present_mask(updated_m, p, s, z)
       melds = Hand.add_meld(0, Hand::MELD_PON, WHITE_DRAGON_TILE, 0, 1)
       Hand.meld_count(melds)
@@ -82,22 +82,22 @@ class ZeroAllocTest < Minitest::Test
   def test_waits_and_furiten_zero_alloc
     tenpai_m, tenpai_p, tenpai_s, tenpai_z = Hand.parse("1112345678999m")
     four_suit_m, four_suit_p, four_suit_s, four_suit_z = Hand.parse("23456m234p678s11z")
-    chiitoi_m, chiitoi_p, chiitoi_s, chiitoi_z = Hand.parse("1199m2288p3377s1z")
+    chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z = Hand.parse("1199m2288p3377s1z")
     kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("19m19p19s1234567z")
     discard_m, discard_p, discard_s, discard_z = Hand.parse("23m4569p789s11122z")
     discards = Furiten.record_tile(0, TILE_1M)
     turn_river = Furiten.record_tile(0, TILE_9M)
 
-    assert_zero_allocations("Waits.waits_mask / ukeire / tenpai_discards / live_tile_count") do
+    assert_zero_allocations("Waits.waits_mask / effective_tiles / tenpai_discards / acceptances") do
       waits_mask = Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
       Waits.waits_mask(four_suit_m, four_suit_p, four_suit_s, four_suit_z, 0)
-      Waits.waits_mask(chiitoi_m, chiitoi_p, chiitoi_s, chiitoi_z, 0)
+      Waits.waits_mask(chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z, 0)
       Waits.waits_mask(kokushi_m, kokushi_p, kokushi_s, kokushi_z, 0)
-      Waits.ukeire_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
-      Waits.ukeire_mask(four_suit_m, four_suit_p, four_suit_s, four_suit_z, 0)
+      Waits.effective_tiles_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+      Waits.effective_tiles_mask(four_suit_m, four_suit_p, four_suit_s, four_suit_z, 0)
       Waits.tenpai_discards_mask(discard_m, discard_p, discard_s, discard_z, 0)
       Waits.best_discards_mask(discard_m, discard_p, discard_s, discard_z, 0)
-      Waits.live_tile_count(waits_mask, tenpai_m, tenpai_p, tenpai_s, tenpai_z)
+      Waits.acceptances(waits_mask, tenpai_m, tenpai_p, tenpai_s, tenpai_z)
       Waits.popcount(waits_mask)
     end
 
@@ -110,22 +110,22 @@ class ZeroAllocTest < Minitest::Test
 
     meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z = Hand.parse("23m123456p11s")
     meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z = Hand.parse("134m123456p11s")
-    ankan_2m = Hand.add_meld(0, Hand::MELD_ANKAN, 1, 0, 0)
+    closed_quad_2m = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, 1, 0, 0)
 
     assert_zero_allocations("Waits & Furiten with packed melds") do
-      waits_mask = Waits.waits_mask(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, ankan_2m)
-      Waits.tenpai?(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, ankan_2m)
-      Waits.ukeire_mask(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, ankan_2m)
-      Waits.tenpai_discards_mask(meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z, ankan_2m)
-      Waits.best_discards_mask(meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z, ankan_2m)
-      Waits.live_tile_count(
-        waits_mask, meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, 0, 0, 0, 0, ankan_2m
+      waits_mask = Waits.waits_mask(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, closed_quad_2m)
+      Waits.tenpai?(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, closed_quad_2m)
+      Waits.effective_tiles_mask(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, closed_quad_2m)
+      Waits.tenpai_discards_mask(meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z, closed_quad_2m)
+      Waits.best_discards_mask(meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z, closed_quad_2m)
+      Waits.acceptances(
+        waits_mask, meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, 0, 0, 0, 0, closed_quad_2m
       )
-      Furiten.can_ron?(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, ankan_2m, TILE_4M, discards)
+      Furiten.can_ron?(meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z, closed_quad_2m, TILE_4M, discards)
     end
   end
 
-  def test_scoring_zero_alloc_regular_complex_chiitoi_kokushi
+  def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")
     chinitsu_context = Scoring.pack_context(
@@ -140,11 +140,11 @@ class ZeroAllocTest < Minitest::Test
     kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("119m19p19s1234567z")
     kokushi_context = Scoring.pack_context(0, EAST_WIND, SOUTH_WIND)
 
-    # Open hand with melds + akadora
+    # Open hand with melds + red dora
     open_m, open_p, open_s, open_z = Hand.parse("340m55s")
-    open_melds = Hand.add_meld(0, Hand::MELD_CHII, TILE_2P, 1, 3)
-    open_melds = Hand.add_meld(open_melds, Hand::MELD_PON, WHITE_DRAGON_TILE, 0, 1)
-    open_melds = Hand.add_meld(open_melds, Hand::MELD_ANKAN, TILE_1S, 0, 0)
+    open_hand_fixed_melds = Hand.add_meld(0, Hand::MELD_CHII, TILE_2P, 1, 3)
+    open_hand_fixed_melds = Hand.add_meld(open_hand_fixed_melds, Hand::MELD_PON, WHITE_DRAGON_TILE, 0, 1)
+    open_hand_fixed_melds = Hand.add_meld(open_hand_fixed_melds, Hand::MELD_CLOSED_QUAD, TILE_1S, 0, 0)
     open_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RINSHAN, EAST_WIND, SOUTH_WIND)
 
     assert_zero_allocations("Scoring.evaluate & yaku_mask (all hand classes)") do
@@ -154,9 +154,9 @@ class ZeroAllocTest < Minitest::Test
       Scoring.yaku_mask(ryanpeikou_m, ryanpeikou_p, ryanpeikou_s, ryanpeikou_z, 0, TILE_8S, ryanpeikou_context)
       Scoring.evaluate(kokushi_m, kokushi_p, kokushi_s, kokushi_z, 0, TILE_1M, kokushi_context)
       Scoring.yaku_mask(kokushi_m, kokushi_p, kokushi_s, kokushi_z, 0, TILE_1M, kokushi_context)
-      Scoring.evaluate(open_m, open_p, open_s, open_z, open_melds, TILE_5M, open_context)
-      Scoring.count_dora(open_m, open_p, open_s, open_z, open_melds, TILE_4M)
-      Scoring.count_akadora(open_m, open_p, open_s, open_melds)
+      Scoring.evaluate(open_m, open_p, open_s, open_z, open_hand_fixed_melds, TILE_5M, open_context)
+      Scoring.count_dora(open_m, open_p, open_s, open_z, open_hand_fixed_melds, TILE_4M)
+      Scoring.count_red_dora(open_m, open_p, open_s, open_hand_fixed_melds)
     end
   end
 end

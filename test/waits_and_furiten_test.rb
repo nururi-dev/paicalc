@@ -31,12 +31,12 @@ class WaitsAndFuritenTest < Minitest::Test
   end
 
   def test_complex_multi_waits
-    # Pure Nine Gates (Chuuren Poutou) -> waits on all 1m..9m (9*4 - 13 = 23 live tiles)
+    # Pure Nine Gates (Chuuren Poutou) -> waits on all 1m..9m (9*4 - 13 = 23 acceptances)
     m, p, s, z = Hand.parse("1112345678999m")
     waits = Waits.waits_mask(m, p, s, z)
     assert_equal "123456789m", Hand.format_mask(waits)
     assert_equal 9, Waits.popcount(waits)
-    assert_equal 23, Waits.live_tile_count(waits, m, p, s, z)
+    assert_equal 23, Waits.acceptances(waits, m, p, s, z)
 
     # Kokushi 13-way wait
     m, p, s, z = Hand.parse("19m19p19s1234567z")
@@ -58,16 +58,16 @@ class WaitsAndFuritenTest < Minitest::Test
     assert_equal "3m", Hand.format_mask(Waits.waits_mask(m, p, s, z))
   end
 
-  def test_tenpai_discards_and_ukeire
-    # 14-tile hand: 23m 456p 789s 11122z + 9p -> discarding 9p leaves tenpai
+  def test_tenpai_discards_and_effective_tiles
+    # 14-tile hand: 23m 456p 789s 11122z + 9p -> the 9p discard leaves tenpai
     m, p, s, z = Hand.parse("23m4569p789s11122z")
     discards = Waits.tenpai_discards_mask(m, p, s, z)
     assert_equal "9p", Hand.format_mask(discards)
 
-    # Iishanten ukeire: 123m 459p 78s 11122z -> drawing 3p, 6p, 6s, 9s reaches tenpai
+    # Iishanten effective_tiles: 123m 459p 78s 11122z -> drawing 3p, 6p, 6s, 9s reaches tenpai
     m, p, s, z = Hand.parse("123m459p78s11122z")
     assert_equal 1, Shanten.calculate(m, p, s, z)
-    assert_equal "36p69s", Hand.format_mask(Waits.ukeire_mask(m, p, s, z))
+    assert_equal "36p69s", Hand.format_mask(Waits.effective_tiles_mask(m, p, s, z))
   end
 
   def test_furiten_rules
@@ -106,19 +106,19 @@ class WaitsAndFuritenTest < Minitest::Test
     refute Furiten.can_ron?(m, p, s, z, 0, TILE_4M, discards, 0, post_riichi_river)
   end
 
-  def test_four_tile_exhaustion_with_own_ankan_and_pon
-    # 13m 123456p 11s + own Ankan [2222m]: 2m is completely exhausted -> noten (no wait, cannot ron)
+  def test_four_tile_exhaustion_with_own_closed_quad_and_pon
+    # 13m 123456p 11s + own closed quad [2222m]: 2m is completely exhausted -> noten (no wait, cannot ron)
     m, p, s, z = Hand.parse("13m123456p11s")
-    ankan_2m = Hand.add_meld(0, Hand::MELD_ANKAN, TILE_2M, 0, 0)
-    assert_equal 0, Waits.waits_mask(m, p, s, z, ankan_2m)
-    refute Waits.tenpai?(m, p, s, z, ankan_2m)
-    assert_equal 0, Waits.ukeire_mask(m, p, s, z, ankan_2m)
-    refute Furiten.can_ron?(m, p, s, z, ankan_2m, TILE_2M, 0)
+    closed_quad_2m = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, TILE_2M, 0, 0)
+    assert_equal 0, Waits.waits_mask(m, p, s, z, closed_quad_2m)
+    refute Waits.tenpai?(m, p, s, z, closed_quad_2m)
+    assert_equal 0, Waits.effective_tiles_mask(m, p, s, z, closed_quad_2m)
+    refute Furiten.can_ron?(m, p, s, z, closed_quad_2m, TILE_2M, 0)
 
     # Plain meld count (1) without packed melds retains backwards-compatible LUT-only behavior
     assert_equal "2m", Hand.format_mask(Waits.waits_mask(m, p, s, z, 1))
 
-    # 2m 123456p 111s + own Pon [222m]: 1 copy in closed hand + 3 in own Pon = 4 copies -> noten
+    # 2m 123456p 111s + own Pon [222m]: 1 copy in standing tiles + 3 in own Pon = 4 copies -> noten
     m, p, s, z = Hand.parse("2m123456p111s")
     pon_2m = Hand.add_meld(0, Hand::MELD_PON, TILE_2M, 0, 1)
     assert_equal 0, Waits.waits_mask(m, p, s, z, pon_2m)
@@ -127,21 +127,21 @@ class WaitsAndFuritenTest < Minitest::Test
   end
 
   def test_partial_exhaustion_and_multi_meld_combinations
-    # 23m 123456p 11s + own Ankan [1111m]: 1m is exhausted, 4m remains a valid wait -> tenpai on 4m only
+    # 23m 123456p 11s + own closed quad [1111m]: 1m is exhausted, 4m remains a valid wait -> tenpai on 4m only
     m, p, s, z = Hand.parse("23m123456p11s")
-    ankan_1m = Hand.add_meld(0, Hand::MELD_ANKAN, TILE_1M, 0, 0)
-    waits = Waits.waits_mask(m, p, s, z, ankan_1m)
+    closed_quad_1m = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, TILE_1M, 0, 0)
+    waits = Waits.waits_mask(m, p, s, z, closed_quad_1m)
     assert_equal "4m", Hand.format_mask(waits)
-    assert Waits.tenpai?(m, p, s, z, ankan_1m)
-    refute Furiten.can_ron?(m, p, s, z, ankan_1m, TILE_1M, 0)
-    assert Furiten.can_ron?(m, p, s, z, ankan_1m, TILE_4M, 0)
+    assert Waits.tenpai?(m, p, s, z, closed_quad_1m)
+    refute Furiten.can_ron?(m, p, s, z, closed_quad_1m, TILE_1M, 0)
+    assert Furiten.can_ron?(m, p, s, z, closed_quad_1m, TILE_4M, 0)
 
     # 23m 123456p 11s + own Pon [111m]: only 3 copies of 1m used -> both 1m (1 left) and 4m (4 left) valid
     pon_1m = Hand.add_meld(0, Hand::MELD_PON, TILE_1M, 0, 1)
     waits = Waits.waits_mask(m, p, s, z, pon_1m)
     assert_equal "14m", Hand.format_mask(waits)
     assert Waits.tenpai?(m, p, s, z, pon_1m)
-    assert_equal 5, Waits.live_tile_count(waits, m, p, s, z, 0, 0, 0, 0, pon_1m)
+    assert_equal 5, Waits.acceptances(waits, m, p, s, z, 0, 0, 0, 0, pon_1m)
 
     # 11m 234p 11z + two open Chiis [123m], [123m]: 2 copies of 1m in hand + 2 in chiis = 4 -> 1z wait only
     m, p, s, z = Hand.parse("11m234p11z")
@@ -150,20 +150,21 @@ class WaitsAndFuritenTest < Minitest::Test
     assert_equal "1z", Hand.format_mask(Waits.waits_mask(m, p, s, z, double_chii))
     assert Waits.tenpai?(m, p, s, z, double_chii)
 
-    # Iishanten ukeire excludes tiles exhausted by own melds (2m excluded from 13m 123456p 19s + Ankan 2m)
+    # Iishanten effective tiles exclude tiles exhausted by own melds
+    # (2m excluded from 13m 123456p 19s + closed quad 2222m)
     m, p, s, z = Hand.parse("13m123456p19s")
-    ankan_2m = Hand.add_meld(0, Hand::MELD_ANKAN, TILE_2M, 0, 0)
-    assert_equal "19s", Hand.format_mask(Waits.ukeire_mask(m, p, s, z, ankan_2m))
+    closed_quad_2m = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, TILE_2M, 0, 0)
+    assert_equal "19s", Hand.format_mask(Waits.effective_tiles_mask(m, p, s, z, closed_quad_2m))
   end
 
   def test_tenpai_discards_exclude_exhausted_dead_tenpai
-    # 134m 123456p 11s + Ankan [2222m]:
+    # 134m 123456p 11s + closed quad [2222m]:
     #   discard 4m -> 13m waiting only on exhausted 2m (NOT tenpai)
     #   discard 1m -> 34m waiting on 5m (valid tenpai)
     m, p, s, z = Hand.parse("134m123456p11s")
-    ankan_2m = Hand.add_meld(0, Hand::MELD_ANKAN, TILE_2M, 0, 0)
-    assert_equal "1m", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, ankan_2m))
-    assert_equal "1m", Hand.format_mask(Waits.best_discards_mask(m, p, s, z, ankan_2m))
+    closed_quad_2m = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, TILE_2M, 0, 0)
+    assert_equal "1m", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, closed_quad_2m))
+    assert_equal "1m", Hand.format_mask(Waits.best_discards_mask(m, p, s, z, closed_quad_2m))
 
     # 123m 456p 789s 12z + Pon [111z]:
     #   discard 2z -> 1z tanki exhausted by 1z in hand + Pon 1z (NOT tenpai)
@@ -172,9 +173,9 @@ class WaitsAndFuritenTest < Minitest::Test
     pon_east = Hand.add_meld(0, Hand::MELD_PON, EAST_TILE, 0, 1)
     assert_equal "1z", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, pon_east))
 
-    # 13m 123456p 11s 7z + Ankan [2222m]: no discard achieves a genuine tenpai
+    # 13m 123456p 11s 7z + closed quad [2222m]: no discard achieves a genuine tenpai
     m, p, s, z = Hand.parse("13m123456p11s7z")
-    assert_equal 0, Waits.tenpai_discards_mask(m, p, s, z, ankan_2m)
+    assert_equal 0, Waits.tenpai_discards_mask(m, p, s, z, closed_quad_2m)
   end
 
   def test_karaten_empty_wall_from_opponents_remains_tenpai
@@ -184,27 +185,27 @@ class WaitsAndFuritenTest < Minitest::Test
     waits = Waits.waits_mask(m, p, s, z)
     assert_equal "2m", Hand.format_mask(waits)
     assert Waits.tenpai?(m, p, s, z)
-    assert_equal 0, Waits.live_tile_count(waits, m, p, s, z, visible_m)
+    assert_equal 0, Waits.acceptances(waits, m, p, s, z, visible_m)
   end
 
-  def test_empty_suit_ukeire_and_special_hand_edge_cases
-    # 1111m + 3 open melds (required_melds == 1): drawing ANY tile in empty p/s/z (or 2m..9m) reaches tenpai
+  def test_empty_suit_effective_tiles_and_special_hand_edge_cases
+    # 1111m + 3 fixed melds (required_melds == 1): drawing ANY tile in empty p/s/z (or 2m..9m) reaches tenpai
     m, p, s, z = Hand.parse("1111m")
     assert_equal 1, Shanten.calculate(m, p, s, z, 3)
-    ukeire = Waits.ukeire_mask(m, p, s, z, 3)
-    assert_equal 33, Waits.popcount(ukeire)
-    assert_equal((1 << 34) - 1 - (1 << TILE_1M), ukeire)
+    effective_tiles = Waits.effective_tiles_mask(m, p, s, z, 3)
+    assert_equal 33, Waits.popcount(effective_tiles)
+    assert_equal((1 << 34) - 1 - (1 << TILE_1M), effective_tiles)
 
     # Chiitoitsu with < 7 distinct kinds (1114477m 113355z -> 6 kinds, 6 pairs, shanten = 1):
     # drawing ANY of the 28 unseen tiles (including empty p/s suits) reaches tenpai.
     m, p, s, z = Hand.parse("1114477m113355z")
     assert_equal 1, Shanten.calculate(m, p, s, z)
-    assert_equal 28, Waits.popcount(Waits.ukeire_mask(m, p, s, z))
+    assert_equal 28, Waits.popcount(Waits.effective_tiles_mask(m, p, s, z))
 
-    # 4 open melds (required_melds == 0): head-only waits & discards
+    # 4 fixed melds (required_melds == 0): head-only waits & discards
     m, p, s, z = Hand.parse("5m")
     assert_equal "5m", Hand.format_mask(Waits.waits_mask(m, p, s, z, 4))
-    assert_equal "5m", Hand.format_mask(Waits.ukeire_mask(m, p, s, z, 4))
+    assert_equal "5m", Hand.format_mask(Waits.effective_tiles_mask(m, p, s, z, 4))
 
     m, p, s, z = Hand.parse("55m")
     assert_equal "5m", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, 4))
@@ -213,7 +214,7 @@ class WaitsAndFuritenTest < Minitest::Test
     m, p, s, z = Hand.parse("5m6p")
     assert_equal "5m6p", Hand.format_mask(Waits.tenpai_discards_mask(m, p, s, z, 4))
 
-    # Ambiguous Ryanpeikou + Chiitoitsu tenpai: 223344m 4556677p -> 4p (regular & chiitoi) + 7p (regular)
+    # Ambiguous Ryanpeikou + Chiitoitsu tenpai: 223344m 4556677p -> 4p (regular & chiitoitsu) + 7p (regular)
     m, p, s, z = Hand.parse("223344m4556677p")
     assert_equal "47p", Hand.format_mask(Waits.waits_mask(m, p, s, z))
 
@@ -251,9 +252,9 @@ class WaitsAndFuritenTest < Minitest::Test
         assert_equal bruteforce_waits(m, p, s, z, meld_count),
                      Waits.waits_mask(m, p, s, z, meld_count),
                      "waits_mask mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
-        assert_equal bruteforce_ukeire(m, p, s, z, meld_count),
-                     Waits.ukeire_mask(m, p, s, z, meld_count),
-                     "ukeire_mask mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
+        assert_equal bruteforce_effective_tiles(m, p, s, z, meld_count),
+                     Waits.effective_tiles_mask(m, p, s, z, meld_count),
+                     "effective_tiles_mask mismatch on trial #{trial} (#{Hand.format(m, p, s, z)}, melds=#{meld_count})"
       end
     end
   end
@@ -284,7 +285,7 @@ class WaitsAndFuritenTest < Minitest::Test
     bruteforce_add_for_target(m, p, s, z, meld_count, -1)
   end
 
-  def bruteforce_ukeire(m, p, s, z, meld_count)
+  def bruteforce_effective_tiles(m, p, s, z, meld_count)
     current = Shanten.calculate(m, p, s, z, meld_count)
     return 0 if current.negative?
 

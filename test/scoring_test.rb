@@ -64,7 +64,7 @@ class ScoringTest < Minitest::Test
   end
 
   def test_dora_alone_is_invalid
-    # 3 akadora + 2 dora, but no yaku (123m 406m 340p 067s 99s, Ron on 3m penchan) -> invalid (0)
+    # 3 red dora + 2 dora, but no yaku (123m 406m 340p 067s 99s, Ron on 3m penchan) -> invalid (0)
     m, p, s, z = Hand.parse("123406m340p06799s")
     ron_context = Scoring.pack_context(0, EAST_WIND, SOUTH_WIND, 2)
     assert_equal 0, Scoring.evaluate(m, p, s, z, 0, TILE_3M, ron_context)
@@ -101,7 +101,7 @@ class ScoringTest < Minitest::Test
     assert_equal Scoring::YAKU_RYANPEIKOU, Scoring.yaku_mask(m, p, s, z, 0, EAST_TILE, ron_context)
   end
 
-  def test_koutenhou_wait_and_concealed_triplet_interpretation
+  def test_koutenhou_wait_and_closed_triplet_interpretation
     # 234m + 44m + 123p + 567p + 678s winning on 4m:
     #   (A) Ryanmen on 23m (head 44m) -> Pinfu (1 han 30 fu = 1000)
     #   (B) Tanki on 4m (sequence 234m) -> no Pinfu -> 0 yaku
@@ -113,9 +113,9 @@ class ScoringTest < Minitest::Test
     assert_equal 1000, Scoring.total_points(result)
     assert_equal Scoring::YAKU_PINFU, Scoring.yaku_mask(m, p, s, z, 0, TILE_4M, ron_context)
 
-    # Ron-completed triplet vs concealed triplet: 345555m 222p 888s 11z Ron on 5m
-    #   (A) 5m completes 345m -> 555m stays concealed triplet -> Sanankou (2 han 50 fu = 3200)
-    #   (B) 5m completes 555m -> 555m opens -> only 2 concealed triplets -> no yaku
+    # Ron-completed triplet vs closed triplet: 345555m 222p 888s 11z Ron on 5m
+    #   (A) 5m completes 345m -> 555m stays closed triplet -> Sanankou (2 han 50 fu = 3200)
+    #   (B) 5m completes 555m -> 555m opens -> only 2 closed triplets -> no yaku
     m, p, s, z = Hand.parse("345555m222p888s11z")
     sanankou_result = Scoring.evaluate(m, p, s, z, 0, TILE_5M, ron_context)
     assert_equal 2, Scoring.han(sanankou_result)
@@ -142,7 +142,7 @@ class ScoringTest < Minitest::Test
     assert_equal 5, Scoring.han(ron_result)
     assert_equal 8000, Scoring.total_points(ron_result)
     ron_yaku_mask = Scoring.yaku_mask(m, p, s, z, 0, TILE_1M, ron_context)
-    expected_ron_yaku = Scoring::YAKU_SANANKOU | Scoring::YAKU_TOITOI | Scoring::YAKU_YAKUHAI_WHITE_DRAGON
+    expected_ron_yaku = Scoring::YAKU_SANANKOU | Scoring::YAKU_TOITOI | Scoring::YAKU_YAKUHAI_HAKU
     assert_equal expected_ron_yaku, ron_yaku_mask
 
     # Ron on 6z (tanki) -> Suuankou Tanki (Yakuman = 32,000)
@@ -166,35 +166,35 @@ class ScoringTest < Minitest::Test
     assert_equal 40, Scoring.fu(result)
     assert_equal 12_600, Scoring.total_points(result)
     yaku_mask = Scoring.yaku_mask(m, p, s, z, melds, TILE_1M, dealer_ron_context)
-    expected_yaku = Scoring::YAKU_YAKUHAI_ROUND | Scoring::YAKU_YAKUHAI_SEAT | Scoring::YAKU_HONITSU
+    expected_yaku = Scoring::YAKU_YAKUHAI_BAKAZE | Scoring::YAKU_YAKUHAI_JIKAZE | Scoring::YAKU_HONITSU
     assert_equal expected_yaku, yaku_mask
   end
 
-  def test_ankan_preserves_menzen_and_rinshan
-    # Closed hand: 123456789m 22s + Ankan 5z (White Dragon)
+  def test_closed_quad_preserves_menzen_and_rinshan
+    # Standing tiles: 123456789m 22s + closed quad 5z (White Dragon)
     # -> Menzen Ittsuu (2) + White Dragon (1) + Menzen Tsumo (1) + Rinshan (1) = 5 han (Mangan)
     m, p, s, z = Hand.parse("123456789m22s")
-    melds = Hand.add_meld(0, Hand::MELD_ANKAN, WHITE_DRAGON_TILE, 0, 0)
+    melds = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, WHITE_DRAGON_TILE, 0, 0)
     rinshan_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RINSHAN, EAST_WIND, SOUTH_WIND)
     result = Scoring.evaluate(m, p, s, z, melds, TILE_2S, rinshan_context)
     assert_equal 5, Scoring.han(result)
     assert_equal 8000, Scoring.total_points(result)
     yaku_mask = Scoring.yaku_mask(m, p, s, z, melds, TILE_2S, rinshan_context)
     expected_yaku =
-      Scoring::YAKU_MENZEN_TSUMO | Scoring::YAKU_RINSHAN | Scoring::YAKU_YAKUHAI_WHITE_DRAGON | Scoring::YAKU_ITTSUU
+      Scoring::YAKU_MENZEN_TSUMO | Scoring::YAKU_RINSHAN | Scoring::YAKU_YAKUHAI_HAKU | Scoring::YAKU_ITTSUU
     assert_equal expected_yaku, yaku_mask
   end
 
-  def test_dora_and_akadora_scoring
-    # 234m + 406m + 234p + 678s + 55s (two 4m's, one red 5m) + Riichi + Tsumo + indicator 3m (dora 4m)
+  def test_dora_and_red_dora_scoring
+    # 234m + 406m + 234p + 678s + 55s (two 4m's, one red 5m) + Riichi + Tsumo + dora indicator 3m (dora 4m)
     m, p, s, z = Hand.parse("234406m234p55678s")
     dora_count = Scoring.count_dora(m, p, s, z, 0, TILE_3M)
     assert_equal 2, dora_count
-    assert_equal 1, Scoring.count_akadora(m, p, s, 0)
+    assert_equal 1, Scoring.count_red_dora(m, p, s, 0)
 
     context = Scoring.pack_context(Scoring::CONTEXT_RIICHI | Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, dora_count)
     result = Scoring.evaluate(m, p, s, z, 0, TILE_6M, context)
-    # Riichi (1) + Tsumo (1) + Pinfu (1) + Tanyao (1) + Dora (2) + Akadora (1) = 7 han (Haneman 12,000: 3,000 / 6,000)
+    # Riichi (1) + Tsumo (1) + Pinfu (1) + Tanyao (1) + Dora (2) + Red dora (1) = 7 han (Haneman 12,000: 3,000 / 6,000)
     assert_equal 7, Scoring.han(result)
     assert_equal 12_000, Scoring.total_points(result)
     assert_equal 6000, Scoring.dealer_pay(result)
@@ -247,10 +247,10 @@ class ScoringTest < Minitest::Test
     # 7. Suukantsu
     m, p, s, z = Hand.parse("22m")
     melds = 0
-    melds = Hand.add_meld(melds, Hand::MELD_DAIMINKAN, TILE_1M, 0, 1)
-    melds = Hand.add_meld(melds, Hand::MELD_KAKAN, TILE_1P, 0, 2)
-    melds = Hand.add_meld(melds, Hand::MELD_ANKAN, TILE_1S, 0, 0)
-    melds = Hand.add_meld(melds, Hand::MELD_DAIMINKAN, EAST_TILE, 0, 3)
+    melds = Hand.add_meld(melds, Hand::MELD_OPEN_QUAD, TILE_1M, 0, 1)
+    melds = Hand.add_meld(melds, Hand::MELD_OPEN_QUAD, TILE_1P, 0, 2)
+    melds = Hand.add_meld(melds, Hand::MELD_CLOSED_QUAD, TILE_1S, 0, 0)
+    melds = Hand.add_meld(melds, Hand::MELD_OPEN_QUAD, EAST_TILE, 0, 3)
     assert_equal Scoring::YAKU_SUUKANTSU, Scoring.yaku_mask(m, p, s, z, melds, TILE_2M, ron_context)
   end
 
@@ -269,31 +269,31 @@ class ScoringTest < Minitest::Test
     shousangen_result = Scoring.evaluate(m, p, s, z, 0, TILE_2M, ron_context)
     shousangen_yaku_mask = Scoring.yaku_mask(m, p, s, z, 0, TILE_2M, ron_context)
     expected_shousangen =
-      Scoring::YAKU_SHOUSANGEN | Scoring::YAKU_YAKUHAI_WHITE_DRAGON | Scoring::YAKU_YAKUHAI_GREEN_DRAGON
+      Scoring::YAKU_SHOUSANGEN | Scoring::YAKU_YAKUHAI_HAKU | Scoring::YAKU_YAKUHAI_HATSU
     assert_equal expected_shousangen, shousangen_yaku_mask
     assert_equal 4, Scoring.han(shousangen_result)
   end
 
-  def test_tenhou_and_chihou_require_zero_declared_melds
-    # Ankan preserves menzen, but invalidates Tenhou / Chihou
+  def test_tenhou_and_chiihou_require_zero_fixed_melds
+    # Closed quad preserves menzen, but invalidates Tenhou / Chiihou
     m, p, s, z = Hand.parse("123456789m22s")
-    ankan = Hand.add_meld(0, Hand::MELD_ANKAN, WHITE_DRAGON_TILE, 0, 0)
+    closed_quad = Hand.add_meld(0, Hand::MELD_CLOSED_QUAD, WHITE_DRAGON_TILE, 0, 0)
 
     tenhou_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_TENHOU, EAST_WIND, EAST_WIND)
-    ankan_tenhou_yaku = Scoring.yaku_mask(m, p, s, z, ankan, TILE_2S, tenhou_context)
-    refute ankan_tenhou_yaku.anybits?(Scoring::YAKU_TENHOU)
-    assert_equal 0, Scoring.yakuman_count(Scoring.evaluate(m, p, s, z, ankan, TILE_2S, tenhou_context))
+    closed_quad_tenhou_yaku = Scoring.yaku_mask(m, p, s, z, closed_quad, TILE_2S, tenhou_context)
+    refute closed_quad_tenhou_yaku.anybits?(Scoring::YAKU_TENHOU)
+    assert_equal 0, Scoring.yakuman_count(Scoring.evaluate(m, p, s, z, closed_quad, TILE_2S, tenhou_context))
 
-    chihou_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_CHIHOU, EAST_WIND, SOUTH_WIND)
-    ankan_chihou_yaku = Scoring.yaku_mask(m, p, s, z, ankan, TILE_2S, chihou_context)
-    refute ankan_chihou_yaku.anybits?(Scoring::YAKU_CHIHOU)
+    chiihou_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_CHIIHOU, EAST_WIND, SOUTH_WIND)
+    closed_quad_chiihou_yaku = Scoring.yaku_mask(m, p, s, z, closed_quad, TILE_2S, chiihou_context)
+    refute closed_quad_chiihou_yaku.anybits?(Scoring::YAKU_CHIIHOU)
 
-    # Without any declared melds, Tenhou and Chihou still succeed
+    # Without any fixed melds, Tenhou and Chiihou still succeed
     closed_m, closed_p, closed_s, closed_z = Hand.parse("123456789m22s555z")
     assert_equal Scoring::YAKU_TENHOU,
                  Scoring.yaku_mask(closed_m, closed_p, closed_s, closed_z, 0, TILE_2S, tenhou_context)
-    assert_equal Scoring::YAKU_CHIHOU,
-                 Scoring.yaku_mask(closed_m, closed_p, closed_s, closed_z, 0, TILE_2S, chihou_context)
+    assert_equal Scoring::YAKU_CHIIHOU,
+                 Scoring.yaku_mask(closed_m, closed_p, closed_s, closed_z, 0, TILE_2S, chiihou_context)
   end
 
   def test_invalid_win_tile_rejected_for_all_hand_forms
@@ -313,10 +313,10 @@ class ScoringTest < Minitest::Test
   end
 
   def test_extended_dora_6bit_and_honba_8bit_with_clamping
-    # 234m 067m 234p 678s 55s (1 akadora): Pinfu (1) + Tsumo (1) + Tanyao (1) = 3 yaku han
+    # 234m 067m 234p 678s 55s (1 red dora): Pinfu (1) + Tsumo (1) + Tanyao (1) = 3 yaku han
     m, p, s, z = Hand.parse("234067m234p55678s")
 
-    # 40 regular/ura dora (exceeds old 5-bit max 31) + 1 akadora = 41 dora -> 44 han (Kazoe Yakuman 32,000)
+    # 40 regular/ura dora (exceeds old 5-bit max 31) + 1 red dora = 41 dora -> 44 han (Kazoe Yakuman 32,000)
     # 20 honba (exceeds old 4-bit max 15) -> +2,000 per payer on Tsumo (+6,000 total)
     context = Scoring.pack_context(Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 40, 20)
     result = Scoring.evaluate(m, p, s, z, 0, TILE_4M, context)
@@ -325,7 +325,7 @@ class ScoringTest < Minitest::Test
     assert_equal 10_000, Scoring.non_dealer_pay(result)
     assert_equal 38_000, Scoring.total_points(result)
 
-    # Dora + akadora > 63 clamps to 63 (no 6-bit wraparound) -> 3 yaku han + 63 dora = 66 han (fits 7-bit han)
+    # Dora + red dora > 63 clamps to 63 (no 6-bit wraparound) -> 3 yaku han + 63 dora = 66 han (fits 7-bit han)
     overflow_context = Scoring.pack_context(Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 63, 255)
     overflow_result = Scoring.evaluate(m, p, s, z, 0, TILE_4M, overflow_context)
     assert_equal 66, Scoring.han(overflow_result)

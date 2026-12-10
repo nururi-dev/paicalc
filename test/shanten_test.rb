@@ -50,7 +50,7 @@ class ShantenTest < Minitest::Test
     assert_equal 6, Shanten.chiitoitsu(m, p, s, z)
     assert_equal 2, Shanten.calculate(m, p, s, z)
 
-    # 1111z 2222z 3333z 4z -> honors cannot form sequences -> 4 draws = 3-shanten
+    # 1111z 2222z 3333z 4z -> zihai cannot form sequences -> 4 draws = 3-shanten
     m, p, s, z = Hand.parse("1111222233334z")
     assert_equal 3, Shanten.regular(m, p, s, z)
   end
@@ -76,13 +76,13 @@ class ShantenTest < Minitest::Test
     assert_equal AGARI, Shanten.calculate(m, p, s, z)
   end
 
-  def test_open_melds_shanten
-    # 1 open meld (10 tiles in closed hand) -> 3 melds + 1 head needed
+  def test_fixed_melds_shanten
+    # 1 fixed meld (10 standing tiles) -> 3 melds + 1 head needed
     m, p, s, z = Hand.parse("123m456p789s1z")
     assert_equal TENPAI, Shanten.calculate(m, p, s, z, 1)
     assert_equal AGARI, Shanten.calculate(m, p, s, Hand.add_tile(z, 0), 1)
 
-    # 4 open melds (1 tile in closed hand) -> only 1 head needed
+    # 4 fixed melds (1 standing tile) -> only 1 head needed
     m, p, s, z = Hand.parse("5m")
     assert_equal TENPAI, Shanten.calculate(m, p, s, z, 4)
     assert_equal AGARI, Shanten.calculate(Hand.add_tile(m, 4), p, s, z, 4)
@@ -103,18 +103,18 @@ class ShantenTest < Minitest::Test
       ["123456p1112233z", 0],     # 2-suit Honitsu (m == s == 0)
       ["123456m7789999p", 0],     # 2-suit (s == z == 0)
       ["1112345678999m", 0],      # 1-suit Chinitsu (p == s == z == 0)
-      ["1111222233334z", 0],      # 1-suit pure honors with 4-of-a-kinds
-      ["1111m", 3],               # 1-suit 4-of-a-kind with 3 open melds
-      ["5z", 4],                  # 1-suit with 4 open melds (required_melds == 0)
+      ["1111222233334z", 0],      # 1-suit pure zihai with 4-of-a-kinds
+      ["1111m", 3],               # 1-suit 4-of-a-kind with 3 fixed melds
+      ["5z", 4],                  # 1-suit with 4 fixed melds (required_melds == 0)
       ["", 0]                     # all 4 suits empty
     ]
 
-    sparse_hands.each do |notation, open_melds|
+    sparse_hands.each do |notation, fixed_melds|
       m, p, s, z = Hand.parse(notation)
       counts = counts_from_hand(m, p, s, z)
-      expected = oracle.regular_shanten(counts, open_melds)
-      assert_equal expected, Shanten.regular(m, p, s, z, open_melds),
-                   "Mismatch on sparse hand #{notation.inspect} (open_melds=#{open_melds})"
+      expected = oracle.regular_shanten(counts, fixed_melds)
+      assert_equal expected, Shanten.regular(m, p, s, z, fixed_melds),
+                   "Mismatch on sparse hand #{notation.inspect} (fixed_melds=#{fixed_melds})"
     end
   end
 
@@ -125,18 +125,18 @@ class ShantenTest < Minitest::Test
     rng = Random.new(RANDOM_SEED)
 
     RANDOM_TRIAL_COUNT.times do |trial|
-      open_meld_count = trial % 5
-      closed_size = (3 * (4 - open_meld_count)) + (trial.even? ? 1 : 2)
+      fixed_meld_count = trial % 5
+      closed_size = (3 * (4 - fixed_meld_count)) + (trial.even? ? 1 : 2)
       concentrated_hand = (trial % 4).zero?
       tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Hand::TILE_KIND_COUNT
 
       counts = draw_random_counts(rng, closed_size, tile_limit)
       m, p, s, z = encode_hand_from_counts(counts)
 
-      expected_shanten = oracle.regular_shanten(counts, open_meld_count)
-      actual_shanten = Shanten.regular(m, p, s, z, open_meld_count)
+      expected_shanten = oracle.regular_shanten(counts, fixed_meld_count)
+      actual_shanten = Shanten.regular(m, p, s, z, fixed_meld_count)
       assert_equal expected_shanten, actual_shanten,
-                   "Mismatch on trial #{trial} (melds=#{open_meld_count}, hand=#{Hand.format(m, p, s, z)})"
+                   "Mismatch on trial #{trial} (melds=#{fixed_meld_count}, hand=#{Hand.format(m, p, s, z)})"
     end
   end
 
@@ -181,25 +181,25 @@ class ShantenTest < Minitest::Test
 
     def initialize
       @suit_targets = build_suit_targets
-      @honor_targets = build_honor_targets
+      @zihai_targets = build_zihai_targets
     end
 
-    def regular_shanten(counts, open_meld_count)
+    def regular_shanten(counts, fixed_meld_count)
       manzu_distances = suit_distances(counts[0, 9], @suit_targets)
       pinzu_distances = suit_distances(counts[9, 9], @suit_targets)
       souzu_distances = suit_distances(counts[18, 9], @suit_targets)
-      honor_distances = suit_distances(counts[27, 7], @honor_targets)
+      zihai_distances = suit_distances(counts[27, 7], @zihai_targets)
 
-      required_melds = MAX_MELDS - open_meld_count
+      required_melds = MAX_MELDS - fixed_meld_count
       best = INFINITY_DISTANCE
 
       (0..required_melds).each do |manzu_melds|
         (0..(required_melds - manzu_melds)).each do |pinzu_melds|
           (0..(required_melds - manzu_melds - pinzu_melds)).each do |souzu_melds|
-            honor_melds = required_melds - manzu_melds - pinzu_melds - souzu_melds
+            zihai_melds = required_melds - manzu_melds - pinzu_melds - souzu_melds
             candidate = minimum_with_head(
-              manzu_distances, pinzu_distances, souzu_distances, honor_distances,
-              manzu_melds, pinzu_melds, souzu_melds, honor_melds
+              manzu_distances, pinzu_distances, souzu_distances, zihai_distances,
+              manzu_melds, pinzu_melds, souzu_melds, zihai_melds
             )
             best = candidate if candidate < best
           end
@@ -242,13 +242,13 @@ class ShantenTest < Minitest::Test
       end
     end
 
-    def build_honor_targets
+    def build_zihai_targets
       targets = Array.new(TARGET_SLOTS) { [] }
-      enumerate_honor_targets(targets, 0, 0, Array.new(7, 0))
+      enumerate_zihai_targets(targets, 0, 0, Array.new(7, 0))
       targets
     end
 
-    def enumerate_honor_targets(targets, meld_count, start_rank, counts)
+    def enumerate_zihai_targets(targets, meld_count, start_rank, counts)
       targets[meld_count] << counts.dup
       7.times do |rank|
         next unless counts[rank].zero?
@@ -262,7 +262,7 @@ class ShantenTest < Minitest::Test
       (start_rank...7).each do |rank|
         updated = counts.dup
         updated[rank] = 3
-        enumerate_honor_targets(targets, meld_count + 1, rank + 1, updated)
+        enumerate_zihai_targets(targets, meld_count + 1, rank + 1, updated)
       end
     end
 
@@ -289,17 +289,17 @@ class ShantenTest < Minitest::Test
       missing
     end
 
-    def minimum_with_head(manzu_distances, pinzu_distances, souzu_distances, honor_distances,
-                          manzu_melds, pinzu_melds, souzu_melds, honor_melds)
+    def minimum_with_head(manzu_distances, pinzu_distances, souzu_distances, zihai_distances,
+                          manzu_melds, pinzu_melds, souzu_melds, zihai_melds)
       [
         manzu_distances[HEAD_SLOT_OFFSET + manzu_melds] + pinzu_distances[pinzu_melds] +
-          souzu_distances[souzu_melds] + honor_distances[honor_melds],
+          souzu_distances[souzu_melds] + zihai_distances[zihai_melds],
         manzu_distances[manzu_melds] + pinzu_distances[HEAD_SLOT_OFFSET + pinzu_melds] +
-          souzu_distances[souzu_melds] + honor_distances[honor_melds],
+          souzu_distances[souzu_melds] + zihai_distances[zihai_melds],
         manzu_distances[manzu_melds] + pinzu_distances[pinzu_melds] +
-          souzu_distances[HEAD_SLOT_OFFSET + souzu_melds] + honor_distances[honor_melds],
+          souzu_distances[HEAD_SLOT_OFFSET + souzu_melds] + zihai_distances[zihai_melds],
         manzu_distances[manzu_melds] + pinzu_distances[pinzu_melds] +
-          souzu_distances[souzu_melds] + honor_distances[HEAD_SLOT_OFFSET + honor_melds]
+          souzu_distances[souzu_melds] + zihai_distances[HEAD_SLOT_OFFSET + zihai_melds]
       ].min
     end
   end
