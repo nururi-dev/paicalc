@@ -5,7 +5,7 @@
 - **Strict Zero Heap Allocation on Hot Paths**: Every hot-path method (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) must maintain `GC.stat(:total_allocated_objects)` delta == `0` after YJIT warmup.
   - Represent suits and melds solely as ≤63-bit packed Fixnums; no `Array`, custom tile/hand objects, `dup`, or `clone` during calculation.
   - Keep shanten calculation O(1) via startup-precomputed LUTs (`5^9` suit entries, `5^7` honor entries) with zero DFS/recursion.
-- **Domain Terminology**: Use consistent English terms in constants and symbols (`NON_SIMPLE_MASK`, `SEQUENCE`, `TRIPLET`, `QUAD`, `WHITE_DRAGON`, `GREEN_DRAGON`, `RED_DRAGON`).
+- **Domain Terminology**: Follow [GLOSSARY.md](GLOSSARY.md) for canonical project terminology.
 
 ## Linting & Verification
 - Never run blind `rubocop -A` (unsafe autocorrect can break bitwise operator precedence or introduce array allocations).
