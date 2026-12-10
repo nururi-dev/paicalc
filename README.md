@@ -1,16 +1,33 @@
 # paicalc
 
-A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine optimized for Ruby YJIT.
+A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine optimized for YJIT, the JIT (Just-In-Time compiler) built into Ruby.
 
-`paicalc` provides low-level, pure-function calculation primitives for Mahjong game servers, AI search, and efficiency analyzers without any C/Rust/FFI extensions or runtime gem dependencies.
+`paicalc` provides low-level, pure-function calculation primitives for Mahjong game servers, AI search, and efficiency analyzers without any C or Rust extensions, FFI (Foreign Function Interface) bindings, or runtime gem dependencies.
+
+## ... but, Why Ruby?
+
+I am a Rubyist, and I love Ruby. It puts developer happiness first, with readable code and an expressive syntax.
+
+Ruby has long had a reputation for being slow compared with other languages. For pure computation where speed is critical, such as this engine, Ruby is often dismissed as a poor fit. Ruby cannot outperform C or Rust implementations, and it still trails them. But recent work on Ruby performance has narrowed that gap. I wanted to find out how much performance the latest Ruby can deliver, and to show it.
+
+Pure Ruby also has practical benefits. Fast Mahjong engines are usually written in C++ or Rust. A Ruby application then reaches them through a native extension or a separate service. `paicalc` keeps the whole engine in Ruby instead:
+
+- **One process, one language**: A Rails game server or a Ruby bot calls `paicalc` with plain method calls. There is no FFI boundary, no IPC (Inter-Process Communication), and no serialization between your code and the engine.
+- **Installs wherever Ruby runs**: The gem needs no compiler toolchain and no prebuilt binary per platform, so a deploy cannot fail on a native-extension build.
+- **Readable and debuggable end to end**: Every line, including the lookup-table builder, is Ruby that you can read, step through with `debug`, and patch locally.
+- **YJIT makes it fast enough**: The hot paths use only integer arithmetic and allocate nothing, a code shape that YJIT compiles well. About 210 ns per shanten calculation is fast enough for real-time game servers and Monte Carlo search.
 
 ## Key Properties
 
 - **100% Pure Ruby & Zero Runtime Dependencies**: Uses only Ruby standard library (`digest`, `fileutils`).
-- **Strict Zero Heap Allocation (`alloc = 0`)**: Every hot-path operation (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) allocates `0` Ruby heap objects after YJIT warmup (`GC.stat(:total_allocated_objects)` delta == 0).
-- **Bit-Packed Fixnum Representation**: Each suit (`m`, `p`, `s`, `z`) is a single 55-bit positive Fixnum, and fixed melds (`chii`/`pon`/`open_quad`/`closed_quad`) fit in a single 56-bit Fixnum. A draw (tsumo) or a discard (sutehai) is a single integer addition or subtraction.
-- **Exact O(1) Lookup-Table Shanten & SWAR Convolution**: Precomputes full single-suit ($5^9 = 1,953,125$) and zihai ($5^7 = 78,125$) minimum-missing-tile tables at startup (automatic ~25 ms on-disk binary cache) and combines suits via branchless 10-lane SWAR min-plus convolution, empty-suit identity skipping, and 3-suit partial-convolution reuse in `Waits`.
-- **Riichi Mahjong Scoring with 高点法**: Iterative, zero-recursion decomposition evaluating all yaku, fu, yakuman, and highest-scoring wait interpretations.
+- **Strict Zero Heap Allocation**: After YJIT warms up, calculations create no Ruby objects, so they leave no garbage for the GC (Garbage Collector) to collect. An AI search or a simulation can run millions of shanten or scoring calls without GC pauses, and per-request latency in a game server stays flat. The test suite and the benchmark check every hot path: `Hand` tile operations, `Shanten`, `Waits`, `Furiten`, and `Scoring`.
+- **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a lookup in precomputed per-suit LUTs (Lookup Tables), and bit-parallel integer arithmetic combines the suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.0 + YJIT (arm64), from the [benchmark](#benchmark-ruby-4010--yjit-arm64):
+  - Shanten: about 210 ns per hand (4.7 million ops/s)
+  - Waits: about 1.1 to 1.5 µs per hand
+  - Furiten: about 24 ns per check
+  - Scoring: about 2 µs for a pinfu/tanyao hand, about 14 µs for a complex chinitsu hand
+- **Predictable Memory Footprint**: The lookup tables hold about 16 MB of integers per process. `PaiCalc.boot!` loads them in about 25 ms from a 16 MB on-disk cache, or builds them in about 0.7 s on the first run. Process RSS (Resident Set Size) grows by about 32 MB after a cached boot and by about 16 MB after an uncached build. Forked workers share the tables through Copy-on-Write.
+- **Shanten to Points**: Covers shanten (regular, chiitoitsu, and kokushi), waits and effective tiles, furiten, and scoring with every yaku, fu, and yakuman.
 
 ## Benchmark (Ruby 4.0.10 + YJIT, arm64)
 
@@ -53,24 +70,74 @@ gem install paicalc
 
 ### CLI
 
+Pass a hand in MPSZ (Manzu, Pinzu, Souzu, Zihai) notation, where each run of digits ends with its suit letter. A 13-tile hand at tenpai shows its waits. A hand further away shows its effective tiles, the tiles that lower the shanten number, with the count of remaining copies.
+
+Tenpai (a nine-sided chuuren wait):
+
 ```console
 $ paicalc 1112345678999m
 Hand:    1112345678999m (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=4, kokushi=10]
 Waits:   123456789m (9 kinds, 23 tiles)
-Time:    calc=232.0 µs (boot=25.87 ms/cache, YJIT=on)
+Time:    calc=228.0 µs (boot=22.83 ms/cache, YJIT=on)
+```
 
-$ paicalc -o 123p,333s -c 4444m 1113z
-Hand:    1113z (4 tiles, open_melds=123p,333s, closed_melds=4444m)
+Iishanten (1 away from tenpai):
+
+```console
+$ paicalc 23456m24p678s115z
+Hand:    23456m24p678s115z (13 tiles)
+Shanten: 1 [regular=1, chiitoitsu=5, kokushi=10]
+Effective tiles: 147m3p (4 kinds, 15 tiles)
+Time:    calc=261.0 µs (boot=22.47 ms/cache, YJIT=on)
+```
+
+Ryanshanten (2 away from tenpai):
+
+```console
+$ paicalc 2356m2468p678s11z
+Hand:    2356m2468p678s11z (13 tiles)
+Shanten: 2 [regular=2, chiitoitsu=5, kokushi=11]
+Effective tiles: 147m357p (6 kinds, 24 tiles)
+Time:    calc=254.0 µs (boot=23.29 ms/cache, YJIT=on)
+```
+
+A 14-tile hand lists the best discards, ranked by how many tiles each discard accepts:
+
+```console
+$ paicalc 11m588p122456889s
+Hand:    11m588p122456889s (14 tiles)
+Shanten: 2 [regular=2, chiitoitsu=2, kokushi=9]
+Best discards:
+  打 5p  -> 31 tiles (1m8p123456789s)
+  打 1s  -> 27 tiles (1m58p2456789s)
+  打 9s  -> 27 tiles (1m58p1234568s)
+  打 4s  -> 15 tiles (5p1569s)
+  打 5s  -> 15 tiles (5p1469s)
+  打 6s  -> 15 tiles (5p1459s)
+  打 2s  -> 14 tiles (1m8p378s)
+  打 8s  -> 14 tiles (1m8p237s)
+Time:    calc=5.15 ms (boot=22.76 ms/cache, YJIT=on)
+```
+
+Open melds (`-o`, here including an open quad) and closed melds (`-c`):
+
+```console
+$ paicalc -o 123p,3333s -c 4444m 1113z
+Hand:    1113z (4 tiles, open_melds=123p,3333s, closed_melds=4444m)
 Shanten: Tenpai (0)
 Waits:   3z (1 kind, 3 tiles)
-Time:    calc=2.65 ms (boot=24.33 ms/cache, YJIT=on)
+Time:    calc=2.48 ms (boot=19.38 ms/cache, YJIT=on)
+```
 
+Skip the on-disk cache and build the lookup tables from scratch:
+
+```console
 $ paicalc --no-cache 23456m234p678s11z
 Hand:    23456m234p678s11z (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=5, kokushi=11]
 Waits:   147m (3 kinds, 11 tiles)
-Time:    calc=240.0 µs (boot=722.36 ms/built, YJIT=on)
+Time:    calc=243.0 µs (boot=724.05 ms/built, YJIT=on)
 
 $ paicalc --version
 paicalc 0.1.0
@@ -142,8 +209,8 @@ PaiCalc::Scoring.total_points(result) # => 2700
 
 `paicalc` is an independent, from-scratch Pure Ruby implementation without porting or copying external source code. However, its mathematical formulation—exact minimum-missing-tile dynamic programming that handles 4-of-a-kind and isolated-tile corner cases, precomputed suit lookup tables, and min-plus convolution—owes much to the foundational research and public writings of the Japanese Mahjong algorithm community:
 
-- **tomohxx** ([tomohxx/shanten-number](https://github.com/tomohxx/shanten-number)) — Rigorous replacement-distance formulation of shanten calculation and precomputed DP table techniques addressing 4-of-a-kind and isolated-tile edge cases.
-- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and SIMD/bit-level optimization, which also inspired adapting branchless SWAR convolution and partial-convolution reuse for Pure Ruby / YJIT.
+- **tomohxx** ([tomohxx/shanten-number](https://github.com/tomohxx/shanten-number)) — Rigorous replacement-distance formulation of shanten calculation and precomputed DP (Dynamic Programming) table techniques addressing 4-of-a-kind and isolated-tile edge cases.
+- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and SIMD (Single Instruction, Multiple Data) and bit-level optimization, which also inspired adapting branchless SWAR (SIMD Within A Register) convolution and partial-convolution reuse for Pure Ruby / YJIT.
 - **あら (ara)** (*あらの（一人）麻雀研究所* / *麻雀C言語プログラム集*) — Pioneering long-standing work popularizing suit lookup tables and Mahjong hand calculation algorithms in the Japanese developer community.
 - **zurukumo** ([ネット上の向聴数計算アルゴリズムの知見に勝手に補足する](https://zenn.dev/zurukumo/articles/3439454bad1f0a)) — Clear synthesis of shanten algorithm literature and accelerated lookup-table construction techniques.
 
