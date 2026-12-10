@@ -68,7 +68,7 @@
 | 碰 | ポン | pon | | `pon` | 他家の打牌で明刻を作る副露 |
 | 槓 | カン | kan | | `kan` | 槓子を宣言する副露の総称 |
 | 門前 | メンゼン | menzen | closed hand | `menzen` | 副露面子 (`fixed_meld`) の中に明面子 (`open_meld`) が 1 つも無い状態（対義: 非門前 `open hand`）。暗槓および双碰待ちロン和了による明刻は門前を維持する |
-| 自家 | ジカ | jika | self | `jika` | 自分自身の席 |
+| 自家 | ジチャ | jicha | self | `jicha` | 自分自身の席 |
 | 下家 | シモチャ | shimocha | right | `shimocha` | 右隣の席 |
 | 対面 | トイメン | toimen | across | `toimen` | 正面の席 |
 | 上家 | カミチャ | kamicha | left | `kamicha` | 左隣の席 |
