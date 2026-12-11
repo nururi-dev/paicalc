@@ -75,16 +75,18 @@ module PaiCalc
     CACHE_DIGEST_LENGTH = 12
     EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + ZIHAI_SIZE) * UINT64_BYTES)
     ZIHAI_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
+    TABLE_SOURCE_FILES = [__FILE__, File.expand_path("hand.rb", __dir__)].freeze
 
     private_constant :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
-                     :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET
+                     :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET, :TABLE_SOURCE_FILES
 
     @suit_lut = nil
     @zihai_lut = nil
     @loaded_from_cache = false
+    @source_digest = nil
     @build_mutex = Mutex.new
 
     class << self
@@ -134,6 +136,7 @@ module PaiCalc
           @suit_lut = nil
           @zihai_lut = nil
           @loaded_from_cache = false
+          @source_digest = nil
         end
       end
 
@@ -162,8 +165,10 @@ module PaiCalc
 
         digest = Digest::SHA256.new
         digest.update(PaiCalc::VERSION)
-        digest.update("\0")
-        digest.update(File.binread(__FILE__))
+        TABLE_SOURCE_FILES.each do |path|
+          digest.update("\0")
+          digest.update(File.binread(path))
+        end
         @source_digest = digest.hexdigest[0, CACHE_DIGEST_LENGTH]
       end
 

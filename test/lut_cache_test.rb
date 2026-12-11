@@ -93,4 +93,37 @@ class LutCacheTest < Minitest::Test
   ensure
     PaiCalc.boot!
   end
+
+  def test_cache_path_changes_when_hand_source_changes
+    Dir.mktmpdir("paicalc_lut_digest_test") do |cache_dir|
+      LUT.reset!
+      original_path = LUT.cache_path(cache_dir: cache_dir)
+
+      hand_path = File.expand_path("../lib/paicalc/hand.rb", __dir__)
+      mutated_path =
+        with_mutated_source_file(hand_path, "\n# mutated\n") do
+          LUT.reset!
+          LUT.cache_path(cache_dir: cache_dir)
+        end
+
+      refute_equal original_path, mutated_path
+    end
+  ensure
+    LUT.reset!
+    PaiCalc.boot!
+  end
+
+  private
+
+  def with_mutated_source_file(target_path, suffix)
+    original_binread = File.method(:binread)
+    singleton = File.singleton_class
+    singleton.define_method(:binread) do |path, *args, **kwargs|
+      bytes = original_binread.call(path, *args, **kwargs)
+      (path == target_path) ? "#{bytes}#{suffix}" : bytes
+    end
+    yield
+  ensure
+    singleton.remove_method(:binread)
+  end
 end
