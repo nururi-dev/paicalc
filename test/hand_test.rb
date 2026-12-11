@@ -72,11 +72,11 @@ class HandTest < Minitest::Test
   end
 
   def test_parse_and_format_roundtrip
-    m, p, s, z = Hand.parse("12305m456p789s117z")
-    assert_equal 14, Hand.total_tiles(m, p, s, z)
-    assert_equal 1, Hand.red_dora_count(m)
-    assert_equal 2, Hand.tile_count(m, RANK_5)
-    assert_equal "12305m456p789s117z", Hand.format(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("12305m456p789s117z")
+    assert_equal 14, Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 1, Hand.red_dora_count(manzu)
+    assert_equal 2, Hand.tile_count(manzu, RANK_5)
+    assert_equal "12305m456p789s117z", Hand.format(manzu:, pinzu:, souzu:, zihai:)
   end
 
   def test_packed_melds_bitfield
@@ -86,13 +86,13 @@ class HandTest < Minitest::Test
     refute Hand.open_hand?(melds)
 
     # Closed quad preserves menzen status
-    melds = Hand.add_meld(melds, Hand::MELD_CLOSED_QUAD, WHITE_DRAGON_TILE, 0, 0)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: WHITE_DRAGON_TILE)
     assert_equal 1, Hand.meld_count(melds)
     assert Hand.menzen?(melds)
     refute Hand.open_hand?(melds)
 
     # Open Chii with 1 red dora (345p -> base 3p, red_count=1, from kamicha)
-    melds = Hand.add_meld(melds, Hand::MELD_CHII, TILE_3P, 1, KAMICHA_SEAT)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: TILE_3P, red_count: 1, from_seat: KAMICHA_SEAT)
     assert_equal 2, Hand.meld_count(melds)
     refute Hand.menzen?(melds)
     assert Hand.open_hand?(melds)
@@ -108,8 +108,8 @@ class HandTest < Minitest::Test
     assert_equal KAMICHA_SEAT, Hand.meld_from_seat(second_slot)
 
     # Meld tile counts across closed quad, chii, and pon
-    melds = Hand.add_meld(melds, Hand::MELD_CHII, TILE_3P, 0, KAMICHA_SEAT)
-    melds = Hand.add_meld(melds, Hand::MELD_PON, 1, 0, 1) # Pon of 2m
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: TILE_3P, from_seat: KAMICHA_SEAT)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: 1, from_seat: 1) # Pon of 2m
     assert_equal 4, Hand.meld_tile_count(melds, WHITE_DRAGON_TILE)
     assert_equal 2, Hand.meld_tile_count(melds, TILE_3P)
     assert_equal 2, Hand.meld_tile_count(melds, TILE_3P + 1)
@@ -119,12 +119,12 @@ class HandTest < Minitest::Test
     assert_equal 0, Hand.meld_tile_count(0, WHITE_DRAGON_TILE)
 
     # tile_count_by_id across all 4 suits
-    m, p, s, z = Hand.parse("11m5p999s77z")
-    assert_equal 2, Hand.tile_count_by_id(m, p, s, z, 0)
-    assert_equal 1, Hand.tile_count_by_id(m, p, s, z, 13)
-    assert_equal 3, Hand.tile_count_by_id(m, p, s, z, 26)
-    assert_equal 2, Hand.tile_count_by_id(m, p, s, z, 33)
-    assert_equal 0, Hand.tile_count_by_id(m, p, s, z, 27)
+    manzu, pinzu, souzu, zihai = Hand.parse("11m5p999s77z")
+    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 0)
+    assert_equal 1, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 13)
+    assert_equal 3, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 26)
+    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 33)
+    assert_equal 0, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 27)
   end
 
   def test_parse_rejects_tile_count_and_red_dora_overflow
@@ -137,8 +137,8 @@ class HandTest < Minitest::Test
   end
 
   def test_parse_validates_split_suit_inputs
-    m, p, s, z = Hand.parse("12m34m0m5m")
-    assert_equal "123405m", Hand.format(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("12m34m0m5m")
+    assert_equal "123405m", Hand.format(manzu:, pinzu:, souzu:, zihai:)
 
     assert_raises(ArgumentError) { Hand.parse("1111m1m") }
     assert_raises(ArgumentError) { Hand.parse("000m0m") }
@@ -156,8 +156,8 @@ class HandTest < Minitest::Test
 
   def test_parse_enforces_max_hand_tiles_and_prevents_suit_overflow
     # 4 quads + 1 pair = 18 tiles (maximum legal hand size)
-    m, p, s, z = Hand.parse("11112222m3333p4444s11z")
-    assert_equal 18, Hand.total_tiles(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("11112222m3333p4444s11z")
+    assert_equal 18, Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
 
     # 19 tiles exceeds 18-tile limit
     assert_raises(ArgumentError) { Hand.parse("1111222233334444555m") }

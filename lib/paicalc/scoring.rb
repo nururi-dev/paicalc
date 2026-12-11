@@ -337,7 +337,7 @@ module PaiCalc
 
     # --- Public Context Builder & Result Unpackers (0-alloc) ---
 
-    def pack_context(win_conditions = 0, round_wind = 0, seat_wind = 0, dora_count = 0, honba = 0)
+    def pack_context(win_conditions: 0, round_wind: 0, seat_wind: 0, dora_count: 0, honba: 0)
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)
       (win_conditions & CONTEXT_CONDITIONS_MASK) |
@@ -382,13 +382,13 @@ module PaiCalc
       end
     end
 
-    def count_dora(m, p, s, z, melds, dora_indicator)
+    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0)
       target = dora_for(dora_indicator)
-      Hand.tile_count_by_id(m, p, s, z, target) + Hand.meld_tile_count(melds, target)
+      Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(melds, target)
     end
 
-    def count_red_dora(m, p, s, melds)
-      total = Hand.red_dora_count(m) + Hand.red_dora_count(p) + Hand.red_dora_count(s)
+    def count_red_dora(manzu:, pinzu:, souzu:, melds: 0)
+      total = Hand.red_dora_count(manzu) + Hand.red_dora_count(pinzu) + Hand.red_dora_count(souzu)
       meld_total = Hand.meld_count(melds)
       index = 0
       while index < meld_total
@@ -401,13 +401,13 @@ module PaiCalc
     # --- Primary Scoring Entry Points (0-alloc) ---
 
     # Evaluates the winning hand and returns a packed 53-bit score Fixnum (0 if invalid or no yaku).
-    def evaluate(m, p, s, z, melds, win_tile, context)
-      resolve_best_hand(m, p, s, z, melds, win_tile, context, RESULT_MODE_SCORE)
+    def evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, melds: 0)
+      resolve_best_hand(manzu, pinzu, souzu, zihai, melds, win_tile, context, RESULT_MODE_SCORE)
     end
 
     # Evaluates the winning hand and returns the 45-bit Yaku bitmask for the best interpretation.
-    def yaku_mask(m, p, s, z, melds, win_tile, context)
-      resolve_best_hand(m, p, s, z, melds, win_tile, context, RESULT_MODE_YAKU)
+    def yaku_mask(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, melds: 0)
+      resolve_best_hand(manzu, pinzu, souzu, zihai, melds, win_tile, context, RESULT_MODE_YAKU)
     end
 
     # Boundary helper (NOT hot-path): returns Array of Japanese yaku names for a yaku_mask.
@@ -426,10 +426,10 @@ module PaiCalc
     def resolve_best_hand(m, p, s, z, melds, win_tile, context, result_mode)
       invalid_win_tile = (win_tile < 0) || (win_tile >= TILE_KIND_COUNT)
       return 0 if invalid_win_tile
-      return 0 if Hand.tile_count_by_id(m, p, s, z, win_tile).zero?
+      return 0 if Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id: win_tile).zero?
 
       fixed_meld_count = Hand.meld_count(melds)
-      forms = Shanten.agari_forms(m, p, s, z, fixed_meld_count)
+      forms = Shanten.agari_forms(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds: fixed_meld_count)
       return 0 if forms.zero?
 
       scoring_context = build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
@@ -468,7 +468,8 @@ module PaiCalc
     private_class_method :resolve_best_hand
 
     def build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
-      raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) + count_red_dora(m, p, s, melds)
+      raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) +
+                       count_red_dora(manzu: m, pinzu: p, souzu: s, melds:)
       dora_total = clamp_upper(raw_dora_total, CONTEXT_DORA_MASK)
       chuuren_grade =
         if fixed_meld_count.zero?
@@ -493,7 +494,7 @@ module PaiCalc
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
       dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
 
-      pure_thirteen_wait = (Hand.tile_count_by_id(m, p, s, z, win_tile) == 2)
+      pure_thirteen_wait = (Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id: win_tile) == 2)
       yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
       yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
       yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
@@ -1344,7 +1345,7 @@ module PaiCalc
     private_class_method :yakuhai_tile?
 
     def build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
-      mask = Hand.present_mask(m, p, s, z)
+      mask = Hand.present_mask(manzu: m, pinzu: p, souzu: s, zihai: z)
       index = 0
       while index < fixed_meld_count
         slot = Hand.meld_slot(melds, index)

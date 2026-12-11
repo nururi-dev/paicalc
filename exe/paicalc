@@ -101,11 +101,11 @@ module PaiCalc
       packed_melds = 0
       open_tokens.each do |token|
         type, base_tile, red_count = parse_open_meld_token(token)
-        packed_melds = Hand.add_meld(packed_melds, type, base_tile, red_count)
+        packed_melds = Hand.add_meld(melds: packed_melds, type:, base_tile:, red_count:)
       end
       closed_tokens.each do |token|
         base_tile, red_count = parse_closed_meld_token(token)
-        packed_melds = Hand.add_meld(packed_melds, Hand::MELD_CLOSED_QUAD, base_tile, red_count)
+        packed_melds = Hand.add_meld(melds: packed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile:, red_count:)
       end
 
       [packed_melds, build_meld_labels(open_tokens, closed_tokens)]
@@ -137,11 +137,11 @@ module PaiCalc
     private_class_method :parse_closed_meld_token
 
     def meld_token_shape(token)
-      m, p, s, z = Hand.parse(token)
-      total = Hand.total_tiles(m, p, s, z)
-      present = Hand.present_mask(m, p, s, z)
+      manzu, pinzu, souzu, zihai = Hand.parse(token)
+      total = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
+      present = Hand.present_mask(manzu:, pinzu:, souzu:, zihai:)
       kind_count = present.to_s(2).count("1")
-      red_count = Hand.red_dora_count(m) + Hand.red_dora_count(p) + Hand.red_dora_count(s)
+      red_count = Hand.red_dora_count(manzu) + Hand.red_dora_count(pinzu) + Hand.red_dora_count(souzu)
       [total, present, kind_count, red_count]
     end
     private_class_method :meld_token_shape
@@ -215,18 +215,18 @@ module PaiCalc
 
     def inspect_hand(mpsz, packed_melds, meld_labels, boot_label)
       calc_started_at = monotonic_now
-      m, p, s, z = Hand.parse(mpsz)
-      total_tiles = Hand.total_tiles(m, p, s, z)
+      manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
+      total_tiles = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
       meld_count = Hand.meld_count(packed_melds)
-      validate_combined_hand!(m, p, s, z, total_tiles, packed_melds, meld_count)
-      shanten = Shanten.calculate(m, p, s, z, meld_count)
-      shanten_text = format_shanten(m, p, s, z, meld_count, shanten)
-      detail_lines = build_detail_lines(m, p, s, z, packed_melds, total_tiles, shanten)
+      validate_combined_hand!(manzu, pinzu, souzu, zihai, total_tiles, packed_melds, meld_count)
+      shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count)
+      shanten_text = format_shanten(manzu, pinzu, souzu, zihai, meld_count, shanten)
+      detail_lines = build_detail_lines(manzu, pinzu, souzu, zihai, packed_melds, total_tiles, shanten)
       calc_elapsed = monotonic_now - calc_started_at
 
       tile_noun = noun_for_count(total_tiles, "tile", "tiles")
       hand_details = ["#{total_tiles} #{tile_noun}", *meld_labels].join(", ")
-      puts "Hand:    #{Hand.format(m, p, s, z)} (#{hand_details})"
+      puts "Hand:    #{Hand.format(manzu:, pinzu:, souzu:, zihai:)} (#{hand_details})"
       puts "Shanten: #{shanten_text}"
       detail_lines.each { |line| puts line }
       puts "Time:    calc=#{format_duration(calc_elapsed)} (boot=#{boot_label}, YJIT=#{yjit_status})"
@@ -242,7 +242,8 @@ module PaiCalc
       end
 
       Hand::TILE_KIND_COUNT.times do |tile_id|
-        combined = Hand.tile_count_by_id(m, p, s, z, tile_id) + Hand.meld_tile_count(packed_melds, tile_id)
+        combined = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:) +
+                   Hand.meld_tile_count(packed_melds, tile_id)
         if combined > Hand::MAX_TILE_COPIES
           fail ArgumentError, "too many copies of #{Hand.tile_name(tile_id)} (max #{Hand::MAX_TILE_COPIES})"
         end
@@ -273,9 +274,9 @@ module PaiCalc
         end
       return label if meld_count.positive?
 
-      regular = Shanten.regular(m, p, s, z, 0)
-      chiitoitsu = Shanten.chiitoitsu(m, p, s, z)
-      kokushi = Shanten.kokushi(m, p, s, z)
+      regular = Shanten.regular(manzu: m, pinzu: p, souzu: s, zihai: z)
+      chiitoitsu = Shanten.chiitoitsu(manzu: m, pinzu: p, souzu: s, zihai: z)
+      kokushi = Shanten.kokushi(manzu: m, pinzu: p, souzu: s, zihai: z)
       "#{label} [regular=#{regular}, chiitoitsu=#{chiitoitsu}, kokushi=#{kokushi}]"
     end
     private_class_method :format_shanten
@@ -283,11 +284,11 @@ module PaiCalc
     def waits_or_effective_tiles_line(m, p, s, z, packed_melds, shanten)
       mask =
         if shanten == TENPAI
-          Waits.waits_mask(m, p, s, z, packed_melds)
+          Waits.waits_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
         else
-          Waits.effective_tiles_mask(m, p, s, z, packed_melds)
+          Waits.effective_tiles_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
         end
-      acceptances = Waits.acceptances(mask, m, p, s, z, 0, 0, 0, 0, packed_melds)
+      acceptances = Waits.acceptances(mask:, manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
       kind_count = Waits.popcount(mask)
       heading = (shanten == TENPAI) ? "Waits:" : "Effective tiles:"
       kind_noun = noun_for_count(kind_count, "kind", "kinds")
@@ -302,7 +303,7 @@ module PaiCalc
     private_class_method :format_tile_mask
 
     def discard_candidate_lines(m, p, s, z, packed_melds, shanten)
-      discards_mask = Waits.best_discards_mask(m, p, s, z, packed_melds)
+      discards_mask = Waits.best_discards_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
       rows = build_discard_rows(m, p, s, z, packed_melds, discards_mask)
       heading = (shanten == TENPAI) ? "Tenpai discards:" : "Best discards:"
       lines = [heading]
@@ -326,11 +327,15 @@ module PaiCalc
         next unless discards_mask.anybits?(1 << tile_id)
 
         next_m, next_p, next_s, next_z = remove_tile_by_id(m, p, s, z, tile_id)
-        effective_tiles_mask = Waits.effective_tiles_mask(next_m, next_p, next_s, next_z, packed_melds)
+        effective_tiles_mask = Waits.effective_tiles_mask(
+          manzu: next_m, pinzu: next_p, souzu: next_s, zihai: next_z, melds: packed_melds
+        )
         rows << {
           tile_id: tile_id,
           tile: Hand.tile_name(tile_id),
-          acceptances: Waits.acceptances(effective_tiles_mask, m, p, s, z, 0, 0, 0, 0, packed_melds),
+          acceptances: Waits.acceptances(
+            mask: effective_tiles_mask, manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds
+          ),
           effective_tiles: format_tile_mask(effective_tiles_mask)
         }
       end

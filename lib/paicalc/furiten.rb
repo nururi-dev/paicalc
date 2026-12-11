@@ -30,13 +30,13 @@ module PaiCalc
     def riichi_furiten?(waits_mask, post_riichi_river_mask) = waits_mask.anybits?(post_riichi_river_mask)
 
     # Combined O(1) furiten predicate across all 3 furiten rules.
-    def furiten?(waits_mask, discards_mask, turn_river_mask = 0, post_riichi_river_mask = 0)
+    def furiten?(waits_mask:, discards_mask:, turn_river_mask: 0, post_riichi_river_mask: 0)
       forbidden_mask = discards_mask | turn_river_mask | post_riichi_river_mask
       waits_mask.anybits?(forbidden_mask)
     end
 
     # Returns bitmask of active furiten reasons (REASON_NONE if not furiten).
-    def reason(waits_mask, discards_mask, turn_river_mask = 0, post_riichi_river_mask = 0)
+    def reason(waits_mask:, discards_mask:, turn_river_mask: 0, post_riichi_river_mask: 0)
       active_reasons = REASON_NONE
       active_reasons |= REASON_DISCARD if discard_furiten?(waits_mask, discards_mask)
       active_reasons |= REASON_TEMPORARY if temporary_furiten?(waits_mask, turn_river_mask)
@@ -47,11 +47,14 @@ module PaiCalc
     # Full Ron eligibility predicate (winning tile in waits AND not furiten).
     # `melds` accepts either a 56-bit packed `melds` Fixnum or a plain meld count (0..4).
     # Note: Yaku existence (1-han minimum) is evaluated by Scoring.
-    def can_ron?(m, p, s, z, melds, win_tile, discards_mask, turn_river_mask = 0, post_riichi_river_mask = 0)
-      waits = Waits.waits_mask(m, p, s, z, melds)
+    def can_ron?(
+      manzu:, pinzu:, souzu:, zihai:, win_tile:, discards_mask:,
+      melds: 0, turn_river_mask: 0, post_riichi_river_mask: 0
+    )
+      waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds:)
       return false unless waits.anybits?(1 << win_tile)
 
-      !furiten?(waits, discards_mask, turn_river_mask, post_riichi_river_mask)
+      !furiten?(waits_mask: waits, discards_mask:, turn_river_mask:, post_riichi_river_mask:)
     end
   end
 end

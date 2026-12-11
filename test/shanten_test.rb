@@ -13,83 +13,84 @@ class ShantenTest < Minitest::Test
 
   def test_classic_regular_hands
     # Agari (14 tiles)
-    m, p, s, z = Hand.parse("123m456p789s11122z")
-    assert_equal AGARI, Shanten.calculate(m, p, s, z)
-    assert Shanten.agari?(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("123m456p789s11122z")
+    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
+    assert Shanten.agari?(manzu:, pinzu:, souzu:, zihai:)
 
     # Tenpai (13 tiles)
-    m, p, s, z = Hand.parse("123m456p789s1122z")
-    assert_equal TENPAI, Shanten.calculate(m, p, s, z)
-    refute Shanten.agari?(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("123m456p789s1122z")
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
+    refute Shanten.agari?(manzu:, pinzu:, souzu:, zihai:)
 
     # 3-shanten: 2 melds (123m, 456p) + 1 proto-meld (79s) + 0 pairs -> 8 - 4 - 1 - 0 = 3
-    m, p, s, z = Hand.parse("123m456p79s12357z")
-    assert_equal 3, Shanten.regular(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("123m456p79s12357z")
+    assert_equal 3, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
 
     # Worst-case 13-tile hand (all isolated: 147m 258p 369s 1234z) -> regular 8-shanten, kokushi 7-shanten
-    m, p, s, z = Hand.parse("147m258p369s1234z")
-    assert_equal 8, Shanten.regular(m, p, s, z)
-    assert_equal 6, Shanten.chiitoitsu(m, p, s, z)
-    assert_equal 7, Shanten.kokushi(m, p, s, z)
-    assert_equal 6, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("147m258p369s1234z")
+    assert_equal 8, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 6, Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 7, Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 6, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
   end
 
   def test_four_of_a_kind_edge_cases
     # 4 copies of 4z + 3 melds -> cannot wait on a 5th 4z -> 1-shanten, not tenpai
-    m, p, s, z = Hand.parse("111m222p333s4444z")
-    assert_equal 1, Shanten.regular(m, p, s, z)
-    assert_equal 1, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("111m222p333s4444z")
+    assert_equal 1, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 1, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
 
     # 1111m 234p 567p 789s -> 111m + 1m cannot pair with a 5th 1m -> 1-shanten
-    m, p, s, z = Hand.parse("1111m234567p789s")
-    assert_equal 1, Shanten.regular(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("1111m234567p789s")
+    assert_equal 1, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
 
     # 1111m 2222p 3333s 4z -> draw 2m, 3m, 4z -> 111m 123m 222p 333s 44z (3 draws = 2-shanten)
-    m, p, s, z = Hand.parse("1111m2222p3333s4z")
-    assert_equal 2, Shanten.regular(m, p, s, z)
-    assert_equal 6, Shanten.chiitoitsu(m, p, s, z)
-    assert_equal 2, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("1111m2222p3333s4z")
+    assert_equal 2, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 6, Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal 2, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
 
     # 1111z 2222z 3333z 4z -> zihai cannot form sequences -> 4 draws = 3-shanten
-    m, p, s, z = Hand.parse("1111222233334z")
-    assert_equal 3, Shanten.regular(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("1111222233334z")
+    assert_equal 3, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
   end
 
   def test_chiitoitsu_and_kokushi
     # Chiitoitsu agari
-    m, p, s, z = Hand.parse("1199m2288p3377s11z")
-    assert_equal AGARI, Shanten.chiitoitsu(m, p, s, z)
-    assert_equal AGARI, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("1199m2288p3377s11z")
+    assert_equal AGARI, Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
 
     # 4-of-a-kind is NOT 2 pairs in Chiitoitsu: 6 distinct kinds, 6 pairs -> 6 - 6 + (7 - 6) = 1
-    m, p, s, z = Hand.parse("11112233445566m")
-    assert_equal 1, Shanten.chiitoitsu(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("11112233445566m")
+    assert_equal 1, Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
 
     # Kokushi 13-way tenpai
-    m, p, s, z = Hand.parse("19m19p19s1234567z")
-    assert_equal TENPAI, Shanten.kokushi(m, p, s, z)
-    assert_equal TENPAI, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("19m19p19s1234567z")
+    assert_equal TENPAI, Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
 
     # Kokushi agari
-    m, p, s, z = Hand.parse("119m19p19s1234567z")
-    assert_equal AGARI, Shanten.kokushi(m, p, s, z)
-    assert_equal AGARI, Shanten.calculate(m, p, s, z)
+    manzu, pinzu, souzu, zihai = Hand.parse("119m19p19s1234567z")
+    assert_equal AGARI, Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
   end
 
   def test_fixed_melds_shanten
     # 1 fixed meld (10 standing tiles) -> 3 melds + 1 head needed
-    m, p, s, z = Hand.parse("123m456p789s1z")
-    assert_equal TENPAI, Shanten.calculate(m, p, s, z, 1)
-    assert_equal AGARI, Shanten.calculate(m, p, s, Hand.add_tile(z, 0), 1)
+    manzu, pinzu, souzu, zihai = Hand.parse("123m456p789s1z")
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1)
+    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai: Hand.add_tile(zihai, 0), fixed_melds: 1)
 
     # 4 fixed melds (1 standing tile) -> only 1 head needed
-    m, p, s, z = Hand.parse("5m")
-    assert_equal TENPAI, Shanten.calculate(m, p, s, z, 4)
-    assert_equal AGARI, Shanten.calculate(Hand.add_tile(m, 4), p, s, z, 4)
+    manzu, pinzu, souzu, zihai = Hand.parse("5m")
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 4)
+    assert_equal AGARI, Shanten.calculate(manzu: Hand.add_tile(manzu, 4), pinzu:, souzu:, zihai:, fixed_melds: 4)
 
     # Open hand ignores chiitoitsu & kokushi
-    m, p, s, z = Hand.parse("1122334455m")
-    assert_equal Shanten.regular(m, p, s, z, 1), Shanten.calculate(m, p, s, z, 1)
+    manzu, pinzu, souzu, zihai = Hand.parse("1122334455m")
+    assert_equal Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1),
+                 Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1)
   end
 
   def test_agari_forms_matches_individual_checks
@@ -106,15 +107,19 @@ class ShantenTest < Minitest::Test
     ]
 
     cases.each do |mpsz, fixed_melds, expected|
-      m, p, s, z = Hand.parse(mpsz)
-      actual = Shanten.agari_forms(m, p, s, z, fixed_melds)
+      manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
+      actual = Shanten.agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
       assert_equal expected, actual, "Unexpected agari_forms for #{mpsz} (fixed_melds=#{fixed_melds})"
 
       expected_from_individual = 0
-      expected_from_individual |= Shanten::AGARI_REGULAR if Shanten.regular(m, p, s, z, fixed_melds) == AGARI
+      if Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds:) == AGARI
+        expected_from_individual |= Shanten::AGARI_REGULAR
+      end
       if fixed_melds.zero?
-        expected_from_individual |= Shanten::AGARI_CHIITOITSU if Shanten.chiitoitsu(m, p, s, z) == AGARI
-        expected_from_individual |= Shanten::AGARI_KOKUSHI if Shanten.kokushi(m, p, s, z) == AGARI
+        if Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:) == AGARI
+          expected_from_individual |= Shanten::AGARI_CHIITOITSU
+        end
+        expected_from_individual |= Shanten::AGARI_KOKUSHI if Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:) == AGARI
       end
       assert_equal expected_from_individual, actual,
                    "agari_forms diverged from individual checks for #{mpsz} (fixed_melds=#{fixed_melds})"
@@ -139,10 +144,10 @@ class ShantenTest < Minitest::Test
     ]
 
     sparse_hands.each do |notation, fixed_melds|
-      m, p, s, z = Hand.parse(notation)
-      counts = counts_from_hand(m, p, s, z)
+      manzu, pinzu, souzu, zihai = Hand.parse(notation)
+      counts = counts_from_hand(manzu, pinzu, souzu, zihai)
       expected = oracle.regular_shanten(counts, fixed_melds)
-      assert_equal expected, Shanten.regular(m, p, s, z, fixed_melds),
+      assert_equal expected, Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds:),
                    "Mismatch on sparse hand #{notation.inspect} (fixed_melds=#{fixed_melds})"
     end
   end
@@ -160,12 +165,13 @@ class ShantenTest < Minitest::Test
       tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Hand::TILE_KIND_COUNT
 
       counts = draw_random_counts(rng, closed_size, tile_limit)
-      m, p, s, z = encode_hand_from_counts(counts)
+      manzu, pinzu, souzu, zihai = encode_hand_from_counts(counts)
 
       expected_shanten = oracle.regular_shanten(counts, fixed_meld_count)
-      actual_shanten = Shanten.regular(m, p, s, z, fixed_meld_count)
+      actual_shanten = Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: fixed_meld_count)
+      formatted = Hand.format(manzu:, pinzu:, souzu:, zihai:)
       assert_equal expected_shanten, actual_shanten,
-                   "Mismatch on trial #{trial} (melds=#{fixed_meld_count}, hand=#{Hand.format(m, p, s, z)})"
+                   "Mismatch on trial #{trial} (melds=#{fixed_meld_count}, hand=#{formatted})"
     end
   end
 
@@ -196,8 +202,8 @@ class ShantenTest < Minitest::Test
     [m, p, s, z]
   end
 
-  def counts_from_hand(m, p, s, z)
-    Array.new(Hand::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(m, p, s, z, tile_id) }
+  def counts_from_hand(manzu, pinzu, souzu, zihai)
+    Array.new(Hand::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) }
   end
 
   # Completely independent mathematical oracle computing exact regular shanten by

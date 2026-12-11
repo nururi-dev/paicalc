@@ -152,36 +152,38 @@ require "paicalc"
 PaiCalc.boot!
 
 # Parse MPSZ notation at the boundary (0m = red 5m) -> 4 packed Fixnums
-m, p, s, z = PaiCalc::Hand.parse("23456m234p678s11z")
+manzu, pinzu, souzu, zihai = PaiCalc::Hand.parse("23456m234p678s11z")
 
 # 1. Exact shanten (-1: agari, 0: tenpai, 1: iishanten, ...)
-PaiCalc::Shanten.calculate(m, p, s, z) # => 0
+PaiCalc::Shanten.calculate(manzu:, pinzu:, souzu:, zihai:) # => 0
 
 # 2. Waits & tenpai check (returns 34-bit Fixnum bitmask)
-waits = PaiCalc::Waits.waits_mask(m, p, s, z)
+waits = PaiCalc::Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:)
 PaiCalc::Hand.format_mask(waits) # => "147m"
-PaiCalc::Waits.tenpai?(m, p, s, z) # => true
+PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:) # => true
 
 # 4-tile self-exhaustion with own melds/closed quads -> excluded from waits (noten if none remain)
-m2, p2, s2, z2 = PaiCalc::Hand.parse("13m123456p11s")
-closed_quad_2m = PaiCalc::Hand.add_meld(0, PaiCalc::Hand::MELD_CLOSED_QUAD, 1, 0, 0)
-PaiCalc::Waits.tenpai?(m2, p2, s2, z2, closed_quad_2m) # => false
+PaiCalc::Hand.parse("13m123456p11s").then do |manzu, pinzu, souzu, zihai|
+  closed_quad_2m = PaiCalc::Hand.add_meld(type: PaiCalc::Hand::MELD_CLOSED_QUAD, base_tile: 1)
+  PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m) # => false
+end
 
 # 3. O(1) Furiten check
 discards = PaiCalc::Furiten.record_tile(0, 8) # discarded 9m
-PaiCalc::Furiten.furiten?(waits, discards) # => false
+PaiCalc::Furiten.furiten?(waits_mask: waits, discards_mask: discards) # => false
 
 # 4. Scoring (Riichi Mahjong rules, 高点法)
-win_m, win_p, win_s, win_z = PaiCalc::Hand.parse("234567m234p55678s")
-context = PaiCalc::Scoring.pack_context(
-  PaiCalc::Scoring::CONTEXT_TSUMO,
-  0, # round wind: East
-  1  # seat wind: South
-)
-result = PaiCalc::Scoring.evaluate(win_m, win_p, win_s, win_z, 0, 3, context) # win on 4m (tile_id 3)
-PaiCalc::Scoring.han(result)          # => 3
-PaiCalc::Scoring.fu(result)           # => 20
-PaiCalc::Scoring.total_points(result) # => 2700
+PaiCalc::Hand.parse("234567m234p55678s").then do |manzu, pinzu, souzu, zihai|
+  context = PaiCalc::Scoring.pack_context(
+    win_conditions: PaiCalc::Scoring::CONTEXT_TSUMO,
+    round_wind: 0, # East
+    seat_wind: 1   # South
+  )
+  result = PaiCalc::Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile: 3, context:) # win on 4m (tile_id 3)
+  PaiCalc::Scoring.han(result)          # => 3
+  PaiCalc::Scoring.fu(result)           # => 20
+  PaiCalc::Scoring.total_points(result) # => 2700
+end
 ```
 
 ## Supported Ruleset

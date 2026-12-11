@@ -68,30 +68,45 @@ chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = PaiCalc::Hand.parse("2223334445
 pinfu_m, pinfu_p, pinfu_s, pinfu_z = PaiCalc::Hand.parse("234406m234p55678s")
 
 pinfu_context = PaiCalc::Scoring.pack_context(
-  PaiCalc::Scoring::CONTEXT_RIICHI | PaiCalc::Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 2, 0
+  win_conditions: PaiCalc::Scoring::CONTEXT_RIICHI | PaiCalc::Scoring::CONTEXT_TSUMO,
+  round_wind: EAST_WIND,
+  seat_wind: SOUTH_WIND,
+  dora_count: 2
 )
-chinitsu_context = PaiCalc::Scoring.pack_context(PaiCalc::Scoring::CONTEXT_TSUMO, EAST_WIND, SOUTH_WIND, 0, 0)
-tenpai_waits_mask = PaiCalc::Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z)
+chinitsu_context = PaiCalc::Scoring.pack_context(
+  win_conditions: PaiCalc::Scoring::CONTEXT_TSUMO,
+  round_wind: EAST_WIND,
+  seat_wind: SOUTH_WIND
+)
+tenpai_waits_mask = PaiCalc::Waits.waits_mask(
+  manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z
+)
 discards_mask = PaiCalc::Furiten.record_tile(0, TILE_9M)
 
 measure("Shanten.calculate (O(1) LUT)", 200_000) do
-  PaiCalc::Shanten.calculate(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+  PaiCalc::Shanten.calculate(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
 end
 measure("Shanten.regular (O(1) LUT)", 200_000) do
-  PaiCalc::Shanten.regular(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+  PaiCalc::Shanten.regular(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
 end
 measure("Waits.waits_mask (4-suit tenpai)", 20_000) do
-  PaiCalc::Waits.waits_mask(tenpai_m, tenpai_p, tenpai_s, tenpai_z, 0)
+  PaiCalc::Waits.waits_mask(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
 end
 measure("Waits.waits_mask (1-suit chuuren)", 20_000) do
-  PaiCalc::Waits.waits_mask(chuuren_m, chuuren_p, chuuren_s, chuuren_z, 0)
+  PaiCalc::Waits.waits_mask(manzu: chuuren_m, pinzu: chuuren_p, souzu: chuuren_s, zihai: chuuren_z)
 end
 measure("Furiten.furiten? (bitwise O(1))", 500_000) do
-  PaiCalc::Furiten.furiten?(tenpai_waits_mask, discards_mask, 0, 0)
+  PaiCalc::Furiten.furiten?(waits_mask: tenpai_waits_mask, discards_mask:)
 end
 measure("Scoring.evaluate (Pinfu/Tanyao)", 50_000) do
-  PaiCalc::Scoring.evaluate(pinfu_m, pinfu_p, pinfu_s, pinfu_z, 0, TILE_6M, pinfu_context)
+  PaiCalc::Scoring.evaluate(
+    manzu: pinfu_m, pinzu: pinfu_p, souzu: pinfu_s, zihai: pinfu_z,
+    win_tile: TILE_6M, context: pinfu_context
+  )
 end
 measure("Scoring.evaluate (Complex Chin.)", 10_000) do
-  PaiCalc::Scoring.evaluate(chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z, 0, TILE_5M, chinitsu_context)
+  PaiCalc::Scoring.evaluate(
+    manzu: chinitsu_m, pinzu: chinitsu_p, souzu: chinitsu_s, zihai: chinitsu_z,
+    win_tile: TILE_5M, context: chinitsu_context
+  )
 end

@@ -97,14 +97,14 @@ module PaiCalc
     module_function
 
     # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_melds == 0).
-    def calculate(m, p, s, z, fixed_melds = 0)
+    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
       suit_lut = LUT.suit_lut
       zihai_lut = LUT.zihai_lut
 
-      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
-      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
-      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
-      zihai_entry = z.zero? ? 0 : zihai_lut[z & INDEX_MASK]
+      manzu_entry = manzu.zero? ? 0 : suit_lut[manzu & INDEX_MASK]
+      pinzu_entry = pinzu.zero? ? 0 : suit_lut[pinzu & INDEX_MASK]
+      souzu_entry = souzu.zero? ? 0 : suit_lut[souzu & INDEX_MASK]
+      zihai_entry = zihai.zero? ? 0 : zihai_lut[zihai & INDEX_MASK]
 
       best = regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, zihai_entry, MAX_MELDS - fixed_melds)
       skip_special_hands = (fixed_melds > 0) || (best == AGARI)
@@ -118,7 +118,7 @@ module PaiCalc
       best = chiitoitsu_shanten if chiitoitsu_shanten < best
       return AGARI if best == AGARI
 
-      kokushi_packed = kokushi_counts(m, p, s, zihai_entry)
+      kokushi_packed = kokushi_counts(manzu, pinzu, souzu, zihai_entry)
       kokushi_shanten = kokushi_shanten_from_counts(
         kokushi_packed & KOKUSHI_KINDS_MASK,
         kokushi_packed >> KOKUSHI_PAIRS_SHIFT
@@ -129,50 +129,52 @@ module PaiCalc
     end
 
     # Computes exact regular (4 melds + 1 head) shanten only.
-    def regular(m, p, s, z, fixed_melds = 0)
+    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
       suit_lut = LUT.suit_lut
       zihai_lut = LUT.zihai_lut
 
       regular_from_entries(
-        m.zero? ? 0 : suit_lut[m & INDEX_MASK],
-        p.zero? ? 0 : suit_lut[p & INDEX_MASK],
-        s.zero? ? 0 : suit_lut[s & INDEX_MASK],
-        z.zero? ? 0 : zihai_lut[z & INDEX_MASK],
+        manzu.zero? ? 0 : suit_lut[manzu & INDEX_MASK],
+        pinzu.zero? ? 0 : suit_lut[pinzu & INDEX_MASK],
+        souzu.zero? ? 0 : suit_lut[souzu & INDEX_MASK],
+        zihai.zero? ? 0 : zihai_lut[zihai & INDEX_MASK],
         MAX_MELDS - fixed_melds
       )
     end
 
     # Computes exact Chiitoitsu (7 distinct pairs) shanten.
-    def chiitoitsu(m, p, s, z)
+    def chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
       suit_lut = LUT.suit_lut
       zihai_lut = LUT.zihai_lut
 
       packed = chiitoitsu_counts(
-        suit_lut[m & INDEX_MASK],
-        suit_lut[p & INDEX_MASK],
-        suit_lut[s & INDEX_MASK],
-        zihai_lut[z & INDEX_MASK]
+        suit_lut[manzu & INDEX_MASK],
+        suit_lut[pinzu & INDEX_MASK],
+        suit_lut[souzu & INDEX_MASK],
+        zihai_lut[zihai & INDEX_MASK]
       )
       chiitoitsu_shanten_from_counts(packed >> CHIITOITSU_PAIRS_SHIFT, packed & CHIITOITSU_KINDS_MASK)
     end
 
     # Computes exact Kokushi Musou (13 orphans) shanten.
-    def kokushi(m, p, s, z)
-      packed = kokushi_counts(m, p, s, LUT.zihai_lut[z & INDEX_MASK])
+    def kokushi(manzu:, pinzu:, souzu:, zihai:)
+      packed = kokushi_counts(manzu, pinzu, souzu, LUT.zihai_lut[zihai & INDEX_MASK])
       kokushi_shanten_from_counts(packed & KOKUSHI_KINDS_MASK, packed >> KOKUSHI_PAIRS_SHIFT)
     end
 
-    def agari?(m, p, s, z, fixed_melds = 0) = calculate(m, p, s, z, fixed_melds) == AGARI
+    def agari?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
+      calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds:) == AGARI
+    end
 
     # Returns a 3-bit mask of complete winning forms (AGARI_REGULAR, AGARI_CHIITOITSU, AGARI_KOKUSHI), or 0.
-    def agari_forms(m, p, s, z, fixed_melds = 0)
+    def agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
       suit_lut = LUT.suit_lut
       zihai_lut = LUT.zihai_lut
 
-      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
-      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
-      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
-      zihai_entry = z.zero? ? 0 : zihai_lut[z & INDEX_MASK]
+      manzu_entry = manzu.zero? ? 0 : suit_lut[manzu & INDEX_MASK]
+      pinzu_entry = pinzu.zero? ? 0 : suit_lut[pinzu & INDEX_MASK]
+      souzu_entry = souzu.zero? ? 0 : suit_lut[souzu & INDEX_MASK]
+      zihai_entry = zihai.zero? ? 0 : zihai_lut[zihai & INDEX_MASK]
 
       regular_shanten = regular_from_entries(
         manzu_entry, pinzu_entry, souzu_entry, zihai_entry, MAX_MELDS - fixed_melds
@@ -188,7 +190,7 @@ module PaiCalc
       forms |= AGARI_CHIITOITSU if chiitoitsu_shanten == AGARI
       return forms unless forms.zero?
 
-      kokushi_packed = kokushi_counts(m, p, s, zihai_entry)
+      kokushi_packed = kokushi_counts(manzu, pinzu, souzu, zihai_entry)
       kokushi_shanten = kokushi_shanten_from_counts(
         kokushi_packed & KOKUSHI_KINDS_MASK,
         kokushi_packed >> KOKUSHI_PAIRS_SHIFT

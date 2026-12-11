@@ -149,15 +149,15 @@ module PaiCalc
     def tile_count(suit, rank) = (suit >> (COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK))) & COUNT_MASK
 
     # Returns the tile count (0..4) for a 0..33 tile_id across the four closed suit Fixnums.
-    def tile_count_by_id(m, p, s, z, tile_id)
+    def tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       if tile_id < PINZU_OFFSET
-        tile_count(m, tile_id - MANZU_OFFSET)
+        tile_count(manzu, tile_id - MANZU_OFFSET)
       elsif tile_id < SOUZU_OFFSET
-        tile_count(p, tile_id - PINZU_OFFSET)
+        tile_count(pinzu, tile_id - PINZU_OFFSET)
       elsif tile_id < ZIHAI_OFFSET
-        tile_count(s, tile_id - SOUZU_OFFSET)
+        tile_count(souzu, tile_id - SOUZU_OFFSET)
       else
-        tile_count(z, tile_id - ZIHAI_OFFSET)
+        tile_count(zihai, tile_id - ZIHAI_OFFSET)
       end
     end
 
@@ -167,26 +167,26 @@ module PaiCalc
 
     def red_dora_count(suit) = (suit >> RED_DORA_SHIFT) & RED_DORA_MASK
 
-    def total_tiles(m, p, s, z)
-      suit_total(m) + suit_total(p) + suit_total(s) + suit_total(z)
+    def total_tiles(manzu:, pinzu:, souzu:, zihai:)
+      suit_total(manzu) + suit_total(pinzu) + suit_total(souzu) + suit_total(zihai)
     end
 
     # Returns a 34-bit Fixnum bitmask of tile types present (count >= 1) in standing tiles.
-    def present_mask(m, p, s, z)
+    def present_mask(manzu:, pinzu:, souzu:, zihai:)
       mask = 0
       rank = 0
       while rank < SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK)
-        mask |= (1 << (MANZU_OFFSET + rank)) if ((m >> shift) & COUNT_MASK) != 0
-        mask |= (1 << (PINZU_OFFSET + rank)) if ((p >> shift) & COUNT_MASK) != 0
-        mask |= (1 << (SOUZU_OFFSET + rank)) if ((s >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (MANZU_OFFSET + rank)) if ((manzu >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (PINZU_OFFSET + rank)) if ((pinzu >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (SOUZU_OFFSET + rank)) if ((souzu >> shift) & COUNT_MASK) != 0
         rank += 1
       end
 
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK)
-        mask |= (1 << (ZIHAI_OFFSET + rank)) if ((z >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (ZIHAI_OFFSET + rank)) if ((zihai >> shift) & COUNT_MASK) != 0
         rank += 1
       end
       mask
@@ -194,7 +194,7 @@ module PaiCalc
 
     # --- Hot-path Packed Melds Operations (0-alloc Fixnum arithmetic) ---
 
-    def add_meld(melds, type, base_tile, red_count = 0, from_seat = 0)
+    def add_meld(type:, base_tile:, melds: 0, red_count: 0, from_seat: 0)
       count = meld_count(melds)
       slot = (base_tile & MELD_BASE_MASK) |
              ((type & MELD_TYPE_MASK) << MELD_TYPE_SHIFT) |
@@ -296,13 +296,13 @@ module PaiCalc
       output
     end
 
-    # Formats (m, p, s, z) into MPSZ string (for debugging/display).
-    def format(m, p, s, z)
+    # Formats (manzu, pinzu, souzu, zihai) into MPSZ string (for debugging/display).
+    def format(manzu:, pinzu:, souzu:, zihai:)
       output = String.new
-      append_suit_hand(output, m, "m", SUIT_RANK_COUNT)
-      append_suit_hand(output, p, "p", SUIT_RANK_COUNT)
-      append_suit_hand(output, s, "s", SUIT_RANK_COUNT)
-      append_suit_hand(output, z, "z", ZIHAI_RANK_COUNT)
+      append_suit_hand(output, manzu, "m", SUIT_RANK_COUNT)
+      append_suit_hand(output, pinzu, "p", SUIT_RANK_COUNT)
+      append_suit_hand(output, souzu, "s", SUIT_RANK_COUNT)
+      append_suit_hand(output, zihai, "z", ZIHAI_RANK_COUNT)
       output
     end
 
