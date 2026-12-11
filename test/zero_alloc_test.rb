@@ -68,7 +68,9 @@ class ZeroAllocTest < Minitest::Test
     m, p, s, z = Hand.parse("123456m2345p789s")
     honitsu_m, honitsu_p, honitsu_s, honitsu_z = Hand.parse("2345678m111223z")
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("1112345678999m")
-    assert_zero_allocations("Shanten.calculate / regular / chiitoitsu / kokushi") do
+    kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("119m19p19s1234567z")
+    open_m, open_p, open_s, open_z = Hand.parse("234m456p678s88s")
+    assert_zero_allocations("Shanten.calculate / regular / chiitoitsu / kokushi / agari_forms") do
       Shanten.calculate(m, p, s, z, 0)
       Shanten.regular(m, p, s, z, 0)
       Shanten.calculate(honitsu_m, honitsu_p, honitsu_s, honitsu_z, 0)
@@ -76,6 +78,9 @@ class ZeroAllocTest < Minitest::Test
       Shanten.chiitoitsu(m, p, s, z)
       Shanten.kokushi(m, p, s, z)
       Shanten.agari?(m, p, s, z, 0)
+      Shanten.agari_forms(m, p, s, z, 0)
+      Shanten.agari_forms(kokushi_m, kokushi_p, kokushi_s, kokushi_z, 0)
+      Shanten.agari_forms(open_m, open_p, open_s, open_z, 1)
     end
   end
 

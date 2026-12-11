@@ -11,6 +11,9 @@ module PaiCalc
   #    8: Maximum regular shanten (for 13-tile hands)
   module Shanten
     AGARI = -1
+    AGARI_REGULAR    = 0b001
+    AGARI_CHIITOITSU = 0b010
+    AGARI_KOKUSHI    = 0b100
     MAX_MELDS = Hand::MAX_MELDS
     TILES_PER_MELD = Hand::TILES_PER_MELD
     EMPTY_HEAD_MISSING = Hand::HEAD_TILES
@@ -160,6 +163,38 @@ module PaiCalc
     end
 
     def agari?(m, p, s, z, fixed_melds = 0) = calculate(m, p, s, z, fixed_melds) == AGARI
+
+    # Returns a 3-bit mask of complete winning forms (AGARI_REGULAR, AGARI_CHIITOITSU, AGARI_KOKUSHI), or 0.
+    def agari_forms(m, p, s, z, fixed_melds = 0)
+      suit_lut = LUT.suit_lut
+      zihai_lut = LUT.zihai_lut
+
+      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
+      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
+      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
+      zihai_entry = z.zero? ? 0 : zihai_lut[z & INDEX_MASK]
+
+      regular_shanten = regular_from_entries(
+        manzu_entry, pinzu_entry, souzu_entry, zihai_entry, MAX_MELDS - fixed_melds
+      )
+      forms = (regular_shanten == AGARI) ? AGARI_REGULAR : 0
+      return forms if fixed_melds > 0
+
+      chiitoitsu_packed = chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, zihai_entry)
+      chiitoitsu_shanten = chiitoitsu_shanten_from_counts(
+        chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT,
+        chiitoitsu_packed & CHIITOITSU_KINDS_MASK
+      )
+      forms |= AGARI_CHIITOITSU if chiitoitsu_shanten == AGARI
+      return forms unless forms.zero?
+
+      kokushi_packed = kokushi_counts(m, p, s, zihai_entry)
+      kokushi_shanten = kokushi_shanten_from_counts(
+        kokushi_packed & KOKUSHI_KINDS_MASK,
+        kokushi_packed >> KOKUSHI_PAIRS_SHIFT
+      )
+      (kokushi_shanten == AGARI) ? AGARI_KOKUSHI : 0
+    end
 
     # --- Internal Zero-Allocation Combinators (shared with Waits) ---
 

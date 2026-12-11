@@ -92,6 +92,35 @@ class ShantenTest < Minitest::Test
     assert_equal Shanten.regular(m, p, s, z, 1), Shanten.calculate(m, p, s, z, 1)
   end
 
+  def test_agari_forms_matches_individual_checks
+    cases = [
+      ["234m456p678s34588s", 0, Shanten::AGARI_REGULAR],
+      ["1133m2255p4477s11z", 0, Shanten::AGARI_CHIITOITSU],
+      ["223344m556677p88s", 0, Shanten::AGARI_REGULAR | Shanten::AGARI_CHIITOITSU],
+      ["19m19p19s12345677z", 0, Shanten::AGARI_KOKUSHI],
+      ["234m456p678s3458s1z", 0, 0],
+      ["234m456p678s88s", 1, Shanten::AGARI_REGULAR],
+      ["234m456p678s8s1z", 1, 0],
+      ["1122334455m", 1, 0],
+      ["55m", 4, Shanten::AGARI_REGULAR]
+    ]
+
+    cases.each do |mpsz, fixed_melds, expected|
+      m, p, s, z = Hand.parse(mpsz)
+      actual = Shanten.agari_forms(m, p, s, z, fixed_melds)
+      assert_equal expected, actual, "Unexpected agari_forms for #{mpsz} (fixed_melds=#{fixed_melds})"
+
+      expected_from_individual = 0
+      expected_from_individual |= Shanten::AGARI_REGULAR if Shanten.regular(m, p, s, z, fixed_melds) == AGARI
+      if fixed_melds.zero?
+        expected_from_individual |= Shanten::AGARI_CHIITOITSU if Shanten.chiitoitsu(m, p, s, z) == AGARI
+        expected_from_individual |= Shanten::AGARI_KOKUSHI if Shanten.kokushi(m, p, s, z) == AGARI
+      end
+      assert_equal expected_from_individual, actual,
+                   "agari_forms diverged from individual checks for #{mpsz} (fixed_melds=#{fixed_melds})"
+    end
+  end
+
   def test_sparse_suit_shortcuts_match_independent_oracle
     oracle = IndependentShantenOracle.new
     sparse_hands = [

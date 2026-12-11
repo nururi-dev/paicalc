@@ -5,7 +5,9 @@ module PaiCalc
   # Implements standard Riichi Mahjong rules with exact 高点法 (highest-scoring interpretation).
   module Scoring
     # --- Imported Tile Space & Suit Layout Constants ---
-    AGARI = Shanten::AGARI
+    AGARI_REGULAR = Shanten::AGARI_REGULAR
+    AGARI_CHIITOITSU = Shanten::AGARI_CHIITOITSU
+    AGARI_KOKUSHI = Shanten::AGARI_KOKUSHI
     SUIT_RANK_COUNT = Hand::SUIT_RANK_COUNT
     ZIHAI_RANK_COUNT = Hand::ZIHAI_RANK_COUNT
     TILE_KIND_COUNT = Hand::TILE_KIND_COUNT
@@ -291,7 +293,8 @@ module PaiCalc
       YAKU_CHIIHOU => "地和"
     }.freeze
 
-    private_constant :AGARI, :SUIT_RANK_COUNT, :ZIHAI_RANK_COUNT, :TILE_KIND_COUNT,
+    private_constant :AGARI_REGULAR, :AGARI_CHIITOITSU, :AGARI_KOKUSHI,
+                     :SUIT_RANK_COUNT, :ZIHAI_RANK_COUNT, :TILE_KIND_COUNT,
                      :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :ZIHAI_OFFSET,
                      :EAST_TILE, :NORTH_TILE, :DRAGON_START,
                      :WHITE_DRAGON_TILE, :GREEN_DRAGON_TILE, :RED_DRAGON_TILE,
@@ -426,22 +429,20 @@ module PaiCalc
       return 0 if Hand.tile_count_by_id(m, p, s, z, win_tile).zero?
 
       fixed_meld_count = Hand.meld_count(melds)
-      return 0 unless Shanten.agari?(m, p, s, z, fixed_meld_count)
+      forms = Shanten.agari_forms(m, p, s, z, fixed_meld_count)
+      return 0 if forms.zero?
 
       scoring_context = build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
 
       # 1. Kokushi Musou (closed only, mutually exclusive with regular & chiitoitsu)
-      no_fixed_melds = fixed_meld_count.zero?
-      if no_fixed_melds && (Shanten.kokushi(m, p, s, z) == AGARI)
-        return evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
-      end
+      return evaluate_kokushi(m, p, s, z, scoring_context, result_mode) if (forms & AGARI_KOKUSHI) != 0
 
       all_tiles_mask = build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
       best_score = 0
       best_yaku = 0
 
       # 2. Chiitoitsu (closed only; compared against Regular for Ryanpeikou under 高点法)
-      if no_fixed_melds && (Shanten.chiitoitsu(m, p, s, z) == AGARI)
+      if (forms & AGARI_CHIITOITSU) != 0
         chiitoitsu_yaku = evaluate_chiitoitsu_yaku(all_tiles_mask, scoring_context)
         best_score = score_chiitoitsu_yaku(chiitoitsu_yaku, scoring_context)
         has_yakuman = count_yakuman_bits(chiitoitsu_yaku) > 0
@@ -454,7 +455,7 @@ module PaiCalc
       end
 
       # 3. Regular Hand (4 melds + 1 head) — bounded 3-suit search, zero-alloc
-      if Shanten.regular(m, p, s, z, fixed_meld_count) == AGARI
+      if (forms & AGARI_REGULAR) != 0
         base_melds = pack_fixed_melds(melds, fixed_meld_count)
         regular_result = evaluate_regular_hand(
           m, p, s, z, base_melds, all_tiles_mask, scoring_context, score_rank(best_score), result_mode
