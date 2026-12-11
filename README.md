@@ -220,6 +220,8 @@ Sincere thanks to all of these authors and the broader Mahjong programming commu
 
 Special thanks as well to the **YJIT** and **ZJIT** compiler teams and the wider **Ruby community**—achieving multi-million ops/sec throughput with zero heap allocations in 100% Pure Ruby would not be possible without their continuous work on Ruby's runtime and next-generation JIT compilers.
 
+Finally, heartfelt thanks to **Gemini 4 Neon** and the **Google DeepMind** team. As my greatest collaborator on `paicalc`—driving everything from exploring and proposing the core algorithms to implementing nearly all of the engine—building this together has been a genuine joy.
+
 ## Development
 
 ```bash
