@@ -151,7 +151,7 @@ require "paicalc"
 # Preload (or build + cache) the O(1) lookup tables once at startup
 PaiCalc.boot!
 
-# Parse MPSZ notation at the boundary (0m = red 5m) -> 4 packed Fixnums
+# Parse MPSZ notation at the boundary (0m = red 5m) -> 4 packed Fixnums + rightmost tile ID
 manzu, pinzu, souzu, zihai = PaiCalc::Hand.parse("23456m234p678s11z")
 
 # 1. Exact shanten (-1: agari, 0: tenpai, 1: iishanten, ...)
@@ -164,7 +164,10 @@ PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:) # => true
 
 # 4-tile self-exhaustion with own melds/closed quads -> excluded from waits (noten if none remain)
 PaiCalc::Hand.parse("13m123456p11s").then do |manzu, pinzu, souzu, zihai|
-  closed_quad_2m = PaiCalc::Hand.add_meld(type: PaiCalc::Hand::MELD_CLOSED_QUAD, base_tile: 1)
+  closed_quad_2m = PaiCalc::Hand.add_meld(
+    type: PaiCalc::Hand::MELD_CLOSED_QUAD,
+    base_tile: PaiCalc::Tile.parse("2m")
+  )
   PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m) # => false
 end
 
@@ -172,14 +175,14 @@ end
 discards = PaiCalc::Furiten.record_tile(tile_id: PaiCalc::Tile.parse("9m"))
 PaiCalc::Furiten.furiten?(waits_mask: waits, discards_mask: discards) # => false
 
-# 4. Scoring (Riichi Mahjong rules, 高点法)
-PaiCalc::Hand.parse("234567m234p55678s").then do |manzu, pinzu, souzu, zihai|
+# 4. Scoring (Riichi Mahjong rules, 高点法; place the winning tile at the end)
+PaiCalc::Hand.parse("23567m234p55678s 4m").then do |manzu, pinzu, souzu, zihai, win_tile|
   context = PaiCalc::Scoring.pack_context(
     win_conditions: PaiCalc::Scoring::CONTEXT_TSUMO,
-    round_wind: 0, # East
-    seat_wind: 1   # South
+    round_wind: PaiCalc::Scoring::WIND_EAST,
+    seat_wind: PaiCalc::Scoring::WIND_SOUTH
   )
-  result = PaiCalc::Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile: 3, context:) # win on 4m (tile_id 3)
+  result = PaiCalc::Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:)
   PaiCalc::Scoring.han(result)          # => 3
   PaiCalc::Scoring.fu(result)           # => 20
   PaiCalc::Scoring.total_points(result) # => 2700
