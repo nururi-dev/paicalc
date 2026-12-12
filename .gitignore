@@ -4,3 +4,4 @@
 /.bundle/
 /Gemfile.lock
 .DS_Store
+/mise.local.toml
