@@ -28,6 +28,13 @@ class ScoringTest < Minitest::Test
   GREEN_DRAGON_TILE = 32
   RED_DRAGON_TILE = 33
 
+  def test_wind_constants
+    assert_equal 0, Scoring::WIND_EAST
+    assert_equal 1, Scoring::WIND_SOUTH
+    assert_equal 2, Scoring::WIND_WEST
+    assert_equal 3, Scoring::WIND_NORTH
+  end
+
   def test_pinfu_tsumo_and_ron
     # 234m 567m 234p 678s 55s winning on 4m (ryanmen) -> Pinfu + Tsumo + Tanyao (3 han 20 fu)
     manzu, pinzu, souzu, zihai = Hand.parse("234567m234p55678s")

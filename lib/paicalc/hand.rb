@@ -70,7 +70,7 @@ module PaiCalc
     #     bits  0.. 5 (6 bits): base tile ID (0..33; lowest tile for chii)
     #     bits  6.. 8 (3 bits): meld type (1..4)
     #     bits  9..10 (2 bits): red dora count in this meld (0..2)
-    #     bits 11..12 (2 bits): called-from seat (0=self, 1=shimocha, 2=toimen, 3=kamicha)
+    #     bits 11..12 (2 bits): called-from seat (0=jicha, 1=shimocha, 2=toimen, 3=kamicha)
     #   bits 52..54 (3 bits): meld count (0..4)
     #   bit  55     (1 bit ): open-hand bit (1 if any meld is not a closed quad)
     MELD_NONE = 0
@@ -78,6 +78,11 @@ module PaiCalc
     MELD_PON = 2
     MELD_OPEN_QUAD = 3
     MELD_CLOSED_QUAD = 4
+
+    SEAT_JICHA = 0
+    SEAT_SHIMOCHA = 1
+    SEAT_TOIMEN = 2
+    SEAT_KAMICHA = 3
 
     MELD_SLOT_BITS = 13
     MELD_SLOT_MASK = (1 << MELD_SLOT_BITS) - 1
@@ -158,7 +163,7 @@ module PaiCalc
 
     # --- Hot-path Packed Melds Operations (0-alloc Fixnum arithmetic) ---
 
-    def add_meld(type:, base_tile:, melds: 0, red_count: 0, from_seat: 0)
+    def add_meld(type:, base_tile:, melds: 0, red_count: 0, from_seat: SEAT_JICHA)
       count = meld_count(melds)
       slot = (base_tile & MELD_BASE_MASK) |
              ((type & MELD_TYPE_MASK) << MELD_TYPE_SHIFT) |

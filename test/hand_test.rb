@@ -17,6 +17,13 @@ class HandTest < Minitest::Test
   KAMICHA_SEAT = 3
   POSITIVE_FIXNUM_LIMIT = 1 << 62
 
+  def test_seat_constants
+    assert_equal 0, Hand::SEAT_JICHA
+    assert_equal 1, Hand::SEAT_SHIMOCHA
+    assert_equal 2, Hand::SEAT_TOIMEN
+    assert_equal 3, Hand::SEAT_KAMICHA
+  end
+
   def test_dual_encoded_suit_add_remove_invariants
     suit = 0
     suit = Hand.add_tile(suit, RANK_1)

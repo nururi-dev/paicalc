@@ -45,6 +45,12 @@ module PaiCalc
     CONTEXT_TENHOU        = 1 << 7
     CONTEXT_CHIIHOU       = 1 << 8
 
+    # --- Public Wind Constants (0..3 for Scoring.pack_context; distinct from Tile::EAST..NORTH 27..30) ---
+    WIND_EAST  = 0
+    WIND_SOUTH = 1
+    WIND_WEST  = 2
+    WIND_NORTH = 3
+
     CONTEXT_CONDITIONS_MASK  = 0x1FF
     CONTEXT_ROUND_WIND_SHIFT = 9   # 2 bits: 0=East, 1=South, 2=West, 3=North
     CONTEXT_SEAT_WIND_SHIFT  = 11  # 2 bits: 0=East(Dealer), 1=South, 2=West, 3=North
@@ -337,7 +343,7 @@ module PaiCalc
 
     # --- Public Context Builder & Result Unpackers (0-alloc) ---
 
-    def pack_context(win_conditions: 0, round_wind: 0, seat_wind: 0, dora_count: 0, honba: 0)
+    def pack_context(win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0)
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)
       (win_conditions & CONTEXT_CONDITIONS_MASK) |
