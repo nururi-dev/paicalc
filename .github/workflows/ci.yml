@@ -37,8 +37,9 @@ jobs:
             cd /tmp
             GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" ruby -rpaicalc -e '
               PaiCalc.boot!
-              m, p, s, z = PaiCalc::Hand.parse("1112345678999m")
-              raise "unexpected shanten" unless PaiCalc::Shanten.calculate(m, p, s, z) == 0
+              manzu, pinzu, souzu, zihai = PaiCalc::Hand.parse("1112345678999m")
+              shanten = PaiCalc::Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
+              raise "unexpected shanten" unless shanten == 0
             '
             GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" paicalc --version | grep -q "^paicalc "
             GEM_HOME="$TMP_GEM_HOME" GEM_PATH="$TMP_GEM_HOME" PATH="$TMP_GEM_HOME/bin:$PATH" paicalc 1112345678999m | grep -q "Tenpai (0)"
