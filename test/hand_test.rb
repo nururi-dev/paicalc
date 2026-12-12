@@ -72,11 +72,38 @@ class HandTest < Minitest::Test
   end
 
   def test_parse_and_format_roundtrip
-    manzu, pinzu, souzu, zihai = Hand.parse("12305m456p789s117z")
+    manzu, pinzu, souzu, zihai, last_tile = Hand.parse("12305m456p789s117z")
     assert_equal 14, Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
     assert_equal 1, Hand.red_dora_count(manzu)
     assert_equal 2, Hand.tile_count(manzu, RANK_5)
     assert_equal "12305m456p789s117z", Hand.format(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal Tile::RED_DRAGON, last_tile
+  end
+
+  def test_parse_returns_rightmost_tile_id
+    # Winning hand with winning tile placed at the end (with and without separator)
+    manzu, pinzu, souzu, zihai, win_tile = Hand.parse("23567m234p55678s 4m")
+    assert_equal "234567m234p55678s", Hand.format(manzu:, pinzu:, souzu:, zihai:)
+    assert_equal Tile::M4, win_tile
+
+    *, compact_win_tile = Hand.parse("23567m234p55678s4m ")
+    assert_equal Tile::M4, compact_win_tile
+
+    # Red five as rightmost tile normalizes to 5m/5p/5s tile ID
+    *, red_manzu_tile = Hand.parse("23467m234p55678s 0m")
+    assert_equal Tile::M5, red_manzu_tile
+    *, red_pinzu_tile = Hand.parse("234567m234p55678s 0p")
+    assert_equal Tile::P5, red_pinzu_tile
+    *, red_souzu_tile = Hand.parse("234567m234p678s 0s")
+    assert_equal Tile::S5, red_souzu_tile
+
+    # Empty or whitespace-only input returns nil for last_tile
+    assert_equal [0, 0, 0, 0, nil], Hand.parse("")
+    assert_equal [0, 0, 0, 0, nil], Hand.parse("   ")
+
+    # Trailing empty suit does not clobber last_tile
+    *, preserved_last_tile = Hand.parse("1m p")
+    assert_equal Tile::M1, preserved_last_tile
   end
 
   def test_packed_melds_bitfield

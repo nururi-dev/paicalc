@@ -214,14 +214,16 @@ module PaiCalc
 
     # --- Boundary I/O Utilities (for tests, debugging, and API boundary parsing) ---
 
-    # Parses MPSZ notation (e.g. "123m456p789s1122z", "0m" for red 5m).
-    # Returns [m, p, s, z] — intended for setup/boundary parsing, NOT hot paths.
+    # Parses MPSZ notation (e.g. "123m456p789s1122z", "0m" for red 5m, "23567m234p55678s 4m").
+    # Returns [manzu, pinzu, souzu, zihai, last_tile] — intended for setup/boundary parsing, NOT hot paths.
+    # `last_tile` is the 0..33 tile ID of the rightmost parsed tile (red 5s normalize to 5), or nil if empty.
     def parse(mpsz)
       validate_mpsz_input!(mpsz)
 
       m = p = s = z = 0
       digits = []
       running_tiles = 0
+      last_tile = nil
 
       mpsz.each_char do |char|
         case char
@@ -237,6 +239,7 @@ module PaiCalc
           when "s" then s = append_digits_to_suit(s, digits, char)
           when "z" then z = append_digits_to_suit(z, digits, char)
           end
+          last_tile = tile_id_for_digit(digits.last, char) unless digits.empty?
           digits.clear
         when " ", "_"
           next
@@ -247,7 +250,7 @@ module PaiCalc
 
       fail ArgumentError, "Trailing digits without suit in MPSZ: #{mpsz.inspect}" unless digits.empty?
 
-      [m, p, s, z]
+      [m, p, s, z, last_tile]
     end
 
     # Formats (manzu, pinzu, souzu, zihai) into MPSZ string (for debugging/display).
@@ -302,6 +305,19 @@ module PaiCalc
       suit
     end
     private_class_method :append_digits_to_suit
+
+    def tile_id_for_digit(digit, suit_char)
+      offset =
+        case suit_char
+        when "m" then Tile::MANZU_OFFSET
+        when "p" then Tile::PINZU_OFFSET
+        when "s" then Tile::SOUZU_OFFSET
+        else Tile::ZIHAI_OFFSET
+        end
+      rank = digit.zero? ? Tile::RED_DORA_RANK : (digit - 1)
+      offset + rank
+    end
+    private_class_method :tile_id_for_digit
 
     def append_suit_hand(output, suit, suffix, rank_limit)
       return if suit_total(suit).zero?
