@@ -1,0 +1,51 @@
+name: Release
+
+# Pushing a v* tag publishes the gem to RubyGems.org through trusted publishing
+# (OIDC), so the repository stores no RubyGems API key.
+on:
+  push:
+    tags:
+      - "v*"
+
+env:
+  # Only resolve gem versions published at least 7 days ago (Bundler 4.0.13+).
+  BUNDLE_COOLDOWN: 7
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    # Must match the environment registered for the trusted publisher on RubyGems.org.
+    environment: release
+
+    permissions:
+      contents: write # `rake release` pushes the release tag when it is missing
+      id-token: write # required for trusted publishing
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler: latest
+          bundler-cache: true
+
+      - name: Check that the tag matches PaiCalc::VERSION
+        run: |
+          version=$(ruby -Ilib -rpaicalc/version -e 'print PaiCalc::VERSION')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match PaiCalc::VERSION ($version)"
+            exit 1
+          fi
+
+      - name: Run Minitest (with YJIT and warnings)
+        run: bundle exec rake test
+
+      - uses: rubygems/release-gem@v1
+        with:
+          # RubyGems.org account ID that will own the gem. Needed only for the
+          # first push through a pending trusted publisher; empty afterwards is fine.
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
