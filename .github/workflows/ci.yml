@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  # Only resolve gem versions published at least 7 days ago (Bundler 4.0.13+).
+  BUNDLE_COOLDOWN: 7
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +23,8 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
+          # Ruby 3.3/3.4 ship Bundler 2.x, which silently ignores BUNDLE_COOLDOWN.
+          bundler: latest
           bundler-cache: true
 
       - name: Run Minitest (with YJIT and warnings)
@@ -53,6 +59,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
+          bundler: latest
           bundler-cache: true
 
       - name: Run RuboCop
