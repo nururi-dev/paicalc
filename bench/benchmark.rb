@@ -81,7 +81,7 @@ chinitsu_context = PaiCalc::Scoring.pack_context(
 tenpai_waits_mask = PaiCalc::Waits.waits_mask(
   manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z
 )
-discards_mask = PaiCalc::Furiten.record_tile(0, TILE_9M)
+discards_mask = PaiCalc::Furiten.record_tile(tile_id: TILE_9M)
 
 measure("Shanten.calculate (O(1) LUT)", 200_000) do
   PaiCalc::Shanten.calculate(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)

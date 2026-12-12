@@ -169,7 +169,7 @@ PaiCalc::Hand.parse("13m123456p11s").then do |manzu, pinzu, souzu, zihai|
 end
 
 # 3. O(1) Furiten check
-discards = PaiCalc::Furiten.record_tile(0, 8) # discarded 9m
+discards = PaiCalc::Furiten.record_tile(tile_id: PaiCalc::Tile.parse("9m"))
 PaiCalc::Furiten.furiten?(waits_mask: waits, discards_mask: discards) # => false
 
 # 4. Scoring (Riichi Mahjong rules, 高点法)

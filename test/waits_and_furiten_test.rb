@@ -77,7 +77,8 @@ class WaitsAndFuritenTest < Minitest::Test
     assert_equal((1 << TILE_1M) | (1 << TILE_4M), waits)
 
     # Clean river: not furiten, can ron on 1m or 4m, cannot ron on 2m
-    discards = Furiten.record_tile(0, TILE_9M)
+    assert_equal 0, Furiten::EMPTY_RIVER
+    discards = Furiten.record_tile(tile_id: TILE_9M)
     refute Furiten.furiten?(waits_mask: waits, discards_mask: discards)
     assert_equal Furiten::REASON_NONE, Furiten.reason(waits_mask: waits, discards_mask: discards)
     assert Furiten.can_ron?(manzu:, pinzu:, souzu:, zihai:, win_tile: TILE_1M, discards_mask: discards)
@@ -85,14 +86,14 @@ class WaitsAndFuritenTest < Minitest::Test
     refute Furiten.can_ron?(manzu:, pinzu:, souzu:, zihai:, win_tile: TILE_2M, discards_mask: discards)
 
     # 1. Discard furiten (previously discarded 1m -> cannot ron even on 4m)
-    discards_with_1m = Furiten.record_tile(discards, TILE_1M)
+    discards_with_1m = Furiten.record_tile(river_mask: discards, tile_id: TILE_1M)
     assert Furiten.discard_furiten?(waits, discards_with_1m)
     assert Furiten.furiten?(waits_mask: waits, discards_mask: discards_with_1m)
     assert_equal Furiten::REASON_DISCARD, Furiten.reason(waits_mask: waits, discards_mask: discards_with_1m)
     refute Furiten.can_ron?(manzu:, pinzu:, souzu:, zihai:, win_tile: TILE_4M, discards_mask: discards_with_1m)
 
     # 2. Temporary (same-turn) furiten (opponent dropped 4m and we passed -> cannot ron 1m this turn)
-    turn_river = Furiten.record_tile(0, TILE_4M)
+    turn_river = Furiten.record_tile(tile_id: TILE_4M)
     assert Furiten.temporary_furiten?(waits, turn_river)
     assert Furiten.furiten?(waits_mask: waits, discards_mask: discards, turn_river_mask: turn_river)
     assert_equal Furiten::REASON_TEMPORARY,
@@ -102,7 +103,7 @@ class WaitsAndFuritenTest < Minitest::Test
     )
 
     # 3. Post-Riichi furiten
-    post_riichi_river = Furiten.record_tile(0, TILE_1M)
+    post_riichi_river = Furiten.record_tile(tile_id: TILE_1M)
     assert Furiten.riichi_furiten?(waits, post_riichi_river)
     expected_reasons = Furiten::REASON_TEMPORARY | Furiten::REASON_RIICHI
     assert_equal expected_reasons,

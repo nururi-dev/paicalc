@@ -90,8 +90,8 @@ class ZeroAllocTest < Minitest::Test
     chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z = Hand.parse("1199m2288p3377s1z")
     kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("19m19p19s1234567z")
     discard_m, discard_p, discard_s, discard_z = Hand.parse("23m4569p789s11122z")
-    discards = Furiten.record_tile(0, TILE_1M)
-    turn_river = Furiten.record_tile(0, TILE_9M)
+    discards = Furiten.record_tile(tile_id: TILE_1M)
+    turn_river = Furiten.record_tile(tile_id: TILE_9M)
 
     assert_zero_allocations("Waits.waits_mask / effective_tiles / tenpai_discards / acceptances") do
       waits_mask = Waits.waits_mask(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
@@ -108,6 +108,8 @@ class ZeroAllocTest < Minitest::Test
 
     assert_zero_allocations("Furiten predicates") do
       waits_mask = (1 << TILE_1M) | (1 << TILE_4M)
+      recorded = Furiten.record_tile(tile_id: TILE_1M)
+      Furiten.record_tile(river_mask: recorded, tile_id: TILE_9M)
       Furiten.furiten?(waits_mask:, discards_mask: discards, turn_river_mask: turn_river)
       Furiten.reason(waits_mask:, discards_mask: discards, turn_river_mask: turn_river)
       Furiten.can_ron?(
