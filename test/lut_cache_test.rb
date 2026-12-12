@@ -64,6 +64,27 @@ class LutCacheTest < Minitest::Test
     PaiCalc.boot!
   end
 
+  def test_cache_save_prunes_stale_cache_files
+    Dir.mktmpdir("paicalc_lut_prune_test") do |cache_dir|
+      stale = %w[lut_000000000000.bin lut_000000000000.bin.tmp.1.2]
+      unrelated = %w[lut_custom.bin notes.txt]
+      (stale + unrelated).each { |name| File.write(File.join(cache_dir, name), "x") }
+
+      LUT.reset!
+      LUT.build!(cache: true, cache_dir: cache_dir)
+      current = File.basename(LUT.cache_path(cache_dir: cache_dir))
+      assert_equal [current, *unrelated].sort, Dir.children(cache_dir).sort
+
+      # A warm load does not scan the directory
+      File.write(File.join(cache_dir, stale.first), "x")
+      LUT.reset!
+      LUT.build!(cache: true, cache_dir: cache_dir)
+      assert_includes Dir.children(cache_dir), stale.first
+    end
+  ensure
+    PaiCalc.boot!
+  end
+
   def test_concurrent_build_is_thread_safe
     Dir.mktmpdir("paicalc_lut_concurrent") do |cache_dir|
       # Prime cache once, then race multiple threads against warm load

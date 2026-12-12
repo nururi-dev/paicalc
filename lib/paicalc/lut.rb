@@ -73,6 +73,7 @@ module PaiCalc
     CACHE_HEADER_BYTES = CACHE_MAGIC.bytesize
     UINT64_BYTES = 8
     CACHE_DIGEST_LENGTH = 12
+    CACHE_FILE_PATTERN = /\Alut_\h{#{CACHE_DIGEST_LENGTH}}\.bin(?:\z|\.tmp\.)/
     EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + ZIHAI_SIZE) * UINT64_BYTES)
     ZIHAI_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
     TABLE_SOURCE_FILES = [
@@ -85,7 +86,7 @@ module PaiCalc
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
-                     :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET, :TABLE_SOURCE_FILES
+                     :CACHE_FILE_PATTERN, :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET, :TABLE_SOURCE_FILES
 
     @suit_lut = nil
     @zihai_lut = nil
@@ -202,8 +203,27 @@ module PaiCalc
           file.write(@zihai_lut.pack("Q<*"))
         end
         File.rename(temp_path, path)
+        prune_stale_cache_files(path)
       rescue SystemCallError, IOError
         FileUtils.rm_f(temp_path) if temp_path
+      end
+
+      # Keeps only the current digest's cache file. Any other version sharing the
+      # directory rebuilds its own file on its next boot.
+      # Deleting a temp file another process is still writing only makes that
+      # process skip its save; this process just saved the same table.
+      def prune_stale_cache_files(current_path)
+        directory = File.dirname(current_path)
+        current_name = File.basename(current_path)
+
+        Dir.each_child(directory) do |name|
+          stale_cache_file = CACHE_FILE_PATTERN.match?(name) && (name != current_name)
+          File.delete(File.join(directory, name)) if stale_cache_file
+        rescue SystemCallError, IOError
+          next
+        end
+      rescue SystemCallError, IOError
+        nil
       end
 
       def build_suit_table

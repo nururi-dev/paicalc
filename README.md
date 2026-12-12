@@ -206,7 +206,7 @@ end
 
 ## LUT Binary Cache & API Notes
 
-- **Binary cache**: `PaiCalc.boot!` caches the precomputed LUTs to `~/.cache/paicalc/lut_<digest>.bin` (respecting `XDG_CACHE_HOME` and `PAICALC_CACHE_DIR`). Disable via `PaiCalc.boot!(cache: false)` or `PAICALC_NO_CACHE=1`. Read-only or unwritable filesystems fall back silently to in-memory construction.
+- **Binary cache**: `PaiCalc.boot!` caches the precomputed LUTs to `~/.cache/paicalc/lut_<digest>.bin` (respecting `XDG_CACHE_HOME` and `PAICALC_CACHE_DIR`). Disable via `PaiCalc.boot!(cache: false)` or `PAICALC_NO_CACHE=1`. Read-only or unwritable filesystems fall back silently to in-memory construction. The digest covers the gem version and the LUT source files, so each gem version uses its own ~16 MB file. When `PaiCalc.boot!` writes a new cache file, it removes the other cache files in the directory (`lut_<digest>.bin` and leftover temp files), so only the current version's file remains. Switching between installed versions therefore rebuilds the cache once per switch. Deleting the cache directory is also safe at any time; the next `PaiCalc.boot!` rebuilds the cache.
 - **Multi-process & multi-thread servers**: Call `PaiCalc.boot!` once at process boot (for example, in a Rails initializer before Puma `preload_app!` forks) so workers share the ~16 MB frozen LUTs via Copy-on-Write. On-demand lazy initialization is also thread-safe.
 - **Bit layout stability**: Always construct and inspect packed contexts/scores via `Scoring.pack_context` and the unpacker methods (`Scoring.han`, `Scoring.fu`, `Scoring.dealer_pay`, `Scoring.non_dealer_pay`, `Scoring.total_points`, `Scoring.yakuman_count`) rather than relying on internal bit-shift constants.
 
