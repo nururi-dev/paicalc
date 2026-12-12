@@ -6,7 +6,6 @@ require_relative "test_helper"
 
 class CliTest < Minitest::Test
   EXE_PATH = File.expand_path("../exe/paicalc", __dir__)
-  LIB_PATH = File.expand_path("../lib", __dir__)
 
   def test_version_option
     stdout, stderr, status = run_cli("--version")
@@ -151,7 +150,7 @@ class CliTest < Minitest::Test
   def test_oversized_stdin_line_exits_with_error
     oversized_line = "1" * (PaiCalc::Hand::MAX_MPSZ_BYTES * 2)
     _stdout, stderr, status = Open3.capture3(
-      RbConfig.ruby, "-I#{LIB_PATH}", EXE_PATH, stdin_data: oversized_line
+      RbConfig.ruby, EXE_PATH, stdin_data: oversized_line
     )
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
@@ -170,7 +169,7 @@ class CliTest < Minitest::Test
 
   # Open3 tags captured output with Encoding.default_external, which is US-ASCII under a C locale.
   def run_cli(*)
-    stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-I#{LIB_PATH}", EXE_PATH, *)
+    stdout, stderr, status = Open3.capture3(RbConfig.ruby, EXE_PATH, *)
     [stdout.force_encoding(Encoding::UTF_8), stderr.force_encoding(Encoding::UTF_8), status]
   end
 end
