@@ -168,7 +168,9 @@ class CliTest < Minitest::Test
 
   private
 
+  # Open3 tags captured output with Encoding.default_external, which is US-ASCII under a C locale.
   def run_cli(*)
-    Open3.capture3(RbConfig.ruby, "-I#{LIB_PATH}", EXE_PATH, *)
+    stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-I#{LIB_PATH}", EXE_PATH, *)
+    [stdout.force_encoding(Encoding::UTF_8), stderr.force_encoding(Encoding::UTF_8), status]
   end
 end
