@@ -6,7 +6,6 @@ Gem::Specification.new do |spec|
   spec.name = "paicalc"
   spec.version = PaiCalc::VERSION
   spec.authors = ["nururi-dev"]
-  spec.email = ["nururi.dev@gmail.com"]
 
   spec.summary = "Zero-allocation Pure Ruby Riichi Mahjong calculation engine"
   spec.description =
