@@ -11,17 +11,6 @@ class ZeroAllocTest < Minitest::Test
   WARMUP_ITERATIONS = 200
   MEASURED_ITERATIONS = 500
 
-  EAST_WIND = 0
-  SOUTH_WIND = 1
-  TILE_1M = 0
-  TILE_4M = 3
-  TILE_5M = 4
-  TILE_9M = 8
-  TILE_2P = 10
-  TILE_1S = 18
-  TILE_8S = 25
-  WHITE_DRAGON_TILE = 31
-
   def assert_zero_allocations(label)
     # Run the exact same loop body twice: pass 0 warms up YJIT/ICs on this callsite,
     # pass 1 measures heap allocations over MEASURED_ITERATIONS iterations.
@@ -47,19 +36,19 @@ class ZeroAllocTest < Minitest::Test
   def test_hand_operations_zero_alloc
     manzu, pinzu, souzu, zihai = Hand.parse("12305m456p789s112z")
     assert_zero_allocations("Hand bitwise ops") do
-      updated_manzu = Hand.add_tile(manzu, TILE_4M)
-      updated_manzu = Hand.remove_tile(updated_manzu, TILE_4M)
+      updated_manzu = Hand.add_tile(manzu, Tile::M4)
+      updated_manzu = Hand.remove_tile(updated_manzu, Tile::M4)
       updated_manzu = Hand.add_red_dora(updated_manzu)
       updated_manzu = Hand.remove_red_dora(updated_manzu)
-      Hand.tile_count(updated_manzu, TILE_5M)
-      Hand.tile_count_by_id(manzu: updated_manzu, pinzu:, souzu:, zihai:, tile_id: TILE_5M)
+      Hand.tile_count(updated_manzu, Tile::M5)
+      Hand.tile_count_by_id(manzu: updated_manzu, pinzu:, souzu:, zihai:, tile_id: Tile::M5)
       Hand.suit_total(updated_manzu)
       Hand.suit_index(updated_manzu)
       Hand.red_dora_count(updated_manzu)
       Hand.present_mask(manzu: updated_manzu, pinzu:, souzu:, zihai:)
-      melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: WHITE_DRAGON_TILE, from_seat: 1)
+      melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA)
       Hand.meld_count(melds)
-      Hand.meld_tile_count(melds, WHITE_DRAGON_TILE)
+      Hand.meld_tile_count(melds, Tile::WHITE_DRAGON)
       Hand.open_hand?(melds)
     end
   end
@@ -90,8 +79,8 @@ class ZeroAllocTest < Minitest::Test
     chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z = Hand.parse("1199m2288p3377s1z")
     kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("19m19p19s1234567z")
     discard_m, discard_p, discard_s, discard_z = Hand.parse("23m4569p789s11122z")
-    discards = Furiten.record_tile(tile_id: TILE_1M)
-    turn_river = Furiten.record_tile(tile_id: TILE_9M)
+    discards = Furiten.record_tile(tile_id: Tile::M1)
+    turn_river = Furiten.record_tile(tile_id: Tile::M9)
 
     assert_zero_allocations("Waits.waits_mask / effective_tiles / tenpai_discards / acceptances") do
       waits_mask = Waits.waits_mask(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
@@ -107,20 +96,20 @@ class ZeroAllocTest < Minitest::Test
     end
 
     assert_zero_allocations("Furiten predicates") do
-      waits_mask = (1 << TILE_1M) | (1 << TILE_4M)
-      recorded = Furiten.record_tile(tile_id: TILE_1M)
-      Furiten.record_tile(river_mask: recorded, tile_id: TILE_9M)
+      waits_mask = (1 << Tile::M1) | (1 << Tile::M4)
+      recorded = Furiten.record_tile(tile_id: Tile::M1)
+      Furiten.record_tile(river_mask: recorded, tile_id: Tile::M9)
       Furiten.furiten?(waits_mask:, discards_mask: discards, turn_river_mask: turn_river)
       Furiten.reason(waits_mask:, discards_mask: discards, turn_river_mask: turn_river)
       Furiten.can_ron?(
         manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z,
-        win_tile: TILE_5M, discards_mask: discards, turn_river_mask: turn_river
+        win_tile: Tile::M5, discards_mask: discards, turn_river_mask: turn_river
       )
     end
 
     meld_tenpai_m, meld_tenpai_p, meld_tenpai_s, meld_tenpai_z = Hand.parse("23m123456p11s")
     meld_discard_m, meld_discard_p, meld_discard_s, meld_discard_z = Hand.parse("134m123456p11s")
-    closed_quad_2m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: 1)
+    closed_quad_2m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::M2)
 
     assert_zero_allocations("Waits & Furiten with packed melds") do
       waits_mask = Waits.waits_mask(
@@ -150,7 +139,7 @@ class ZeroAllocTest < Minitest::Test
       )
       Furiten.can_ron?(
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m, win_tile: TILE_4M, discards_mask: discards
+        melds: closed_quad_2m, win_tile: Tile::M4, discards_mask: discards
       )
     end
   end
@@ -160,8 +149,8 @@ class ZeroAllocTest < Minitest::Test
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")
     chinitsu_context = Scoring.pack_context(
       win_conditions: Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RIICHI,
-      round_wind: EAST_WIND,
-      seat_wind: SOUTH_WIND,
+      round_wind: Scoring::WIND_EAST,
+      seat_wind: Scoring::WIND_SOUTH,
       dora_count: 2,
       honba: 1
     )
@@ -169,60 +158,63 @@ class ZeroAllocTest < Minitest::Test
     # Ryanpeikou + Chiitoitsu ambiguity
     ryanpeikou_m, ryanpeikou_p, ryanpeikou_s, ryanpeikou_z = Hand.parse("223344m556677p88s")
     ryanpeikou_context = Scoring.pack_context(
-      win_conditions: Scoring::CONTEXT_TSUMO, round_wind: EAST_WIND, seat_wind: EAST_WIND, dora_count: 1
+      win_conditions: Scoring::CONTEXT_TSUMO,
+      round_wind: Scoring::WIND_EAST,
+      seat_wind: Scoring::WIND_EAST,
+      dora_count: 1
     )
 
     # Kokushi
     kokushi_m, kokushi_p, kokushi_s, kokushi_z = Hand.parse("119m19p19s1234567z")
-    kokushi_context = Scoring.pack_context(round_wind: EAST_WIND, seat_wind: SOUTH_WIND)
+    kokushi_context = Scoring.pack_context(round_wind: Scoring::WIND_EAST, seat_wind: Scoring::WIND_SOUTH)
 
     # Open hand with melds + red dora
     open_m, open_p, open_s, open_z = Hand.parse("340m55s")
-    open_hand_fixed_melds = Hand.add_meld(type: Hand::MELD_CHII, base_tile: TILE_2P, red_count: 1, from_seat: 3)
+    open_hand_fixed_melds = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::P2, red_count: 1, from_seat: Hand::SEAT_KAMICHA)
     open_hand_fixed_melds = Hand.add_meld(
-      melds: open_hand_fixed_melds, type: Hand::MELD_PON, base_tile: WHITE_DRAGON_TILE, from_seat: 1
+      melds: open_hand_fixed_melds, type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA
     )
     open_hand_fixed_melds = Hand.add_meld(
-      melds: open_hand_fixed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile: TILE_1S
+      melds: open_hand_fixed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::S1
     )
     open_context = Scoring.pack_context(
       win_conditions: Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RINSHAN,
-      round_wind: EAST_WIND,
-      seat_wind: SOUTH_WIND
+      round_wind: Scoring::WIND_EAST,
+      seat_wind: Scoring::WIND_SOUTH
     )
 
     assert_zero_allocations("Scoring.evaluate & yaku_mask (all hand classes)") do
       Scoring.evaluate(
         manzu: chinitsu_m, pinzu: chinitsu_p, souzu: chinitsu_s, zihai: chinitsu_z,
-        win_tile: TILE_5M, context: chinitsu_context
+        win_tile: Tile::M5, context: chinitsu_context
       )
       Scoring.yaku_mask(
         manzu: chinitsu_m, pinzu: chinitsu_p, souzu: chinitsu_s, zihai: chinitsu_z,
-        win_tile: TILE_5M, context: chinitsu_context
+        win_tile: Tile::M5, context: chinitsu_context
       )
       Scoring.evaluate(
         manzu: ryanpeikou_m, pinzu: ryanpeikou_p, souzu: ryanpeikou_s, zihai: ryanpeikou_z,
-        win_tile: TILE_8S, context: ryanpeikou_context
+        win_tile: Tile::S8, context: ryanpeikou_context
       )
       Scoring.yaku_mask(
         manzu: ryanpeikou_m, pinzu: ryanpeikou_p, souzu: ryanpeikou_s, zihai: ryanpeikou_z,
-        win_tile: TILE_8S, context: ryanpeikou_context
+        win_tile: Tile::S8, context: ryanpeikou_context
       )
       Scoring.evaluate(
         manzu: kokushi_m, pinzu: kokushi_p, souzu: kokushi_s, zihai: kokushi_z,
-        win_tile: TILE_1M, context: kokushi_context
+        win_tile: Tile::M1, context: kokushi_context
       )
       Scoring.yaku_mask(
         manzu: kokushi_m, pinzu: kokushi_p, souzu: kokushi_s, zihai: kokushi_z,
-        win_tile: TILE_1M, context: kokushi_context
+        win_tile: Tile::M1, context: kokushi_context
       )
       Scoring.evaluate(
         manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z,
-        melds: open_hand_fixed_melds, win_tile: TILE_5M, context: open_context
+        melds: open_hand_fixed_melds, win_tile: Tile::M5, context: open_context
       )
       Scoring.count_dora(
         manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z,
-        melds: open_hand_fixed_melds, dora_indicator: TILE_4M
+        melds: open_hand_fixed_melds, dora_indicator: Tile::M4
       )
       Scoring.count_red_dora(manzu: open_m, pinzu: open_p, souzu: open_s, melds: open_hand_fixed_melds)
     end

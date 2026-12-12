@@ -8,12 +8,6 @@ PASS_COUNT = 2
 MEASUREMENT_PASS = 1
 NANOSECONDS_PER_SECOND = 1_000_000_000.0
 
-EAST_WIND = 0
-SOUTH_WIND = 1
-TILE_5M = 4
-TILE_6M = 5
-TILE_9M = 8
-
 puts "=== PaiCalc Pure Ruby Zero-Allocation Benchmark ==="
 puts "Ruby: #{RUBY_DESCRIPTION}"
 yjit_enabled = defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
@@ -69,19 +63,19 @@ pinfu_m, pinfu_p, pinfu_s, pinfu_z = PaiCalc::Hand.parse("234406m234p55678s")
 
 pinfu_context = PaiCalc::Scoring.pack_context(
   win_conditions: PaiCalc::Scoring::CONTEXT_RIICHI | PaiCalc::Scoring::CONTEXT_TSUMO,
-  round_wind: EAST_WIND,
-  seat_wind: SOUTH_WIND,
+  round_wind: PaiCalc::Scoring::WIND_EAST,
+  seat_wind: PaiCalc::Scoring::WIND_SOUTH,
   dora_count: 2
 )
 chinitsu_context = PaiCalc::Scoring.pack_context(
   win_conditions: PaiCalc::Scoring::CONTEXT_TSUMO,
-  round_wind: EAST_WIND,
-  seat_wind: SOUTH_WIND
+  round_wind: PaiCalc::Scoring::WIND_EAST,
+  seat_wind: PaiCalc::Scoring::WIND_SOUTH
 )
 tenpai_waits_mask = PaiCalc::Waits.waits_mask(
   manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z
 )
-discards_mask = PaiCalc::Furiten.record_tile(tile_id: TILE_9M)
+discards_mask = PaiCalc::Furiten.record_tile(tile_id: PaiCalc::Tile::M9)
 
 measure("Shanten.calculate (O(1) LUT)", 200_000) do
   PaiCalc::Shanten.calculate(manzu: tenpai_m, pinzu: tenpai_p, souzu: tenpai_s, zihai: tenpai_z)
@@ -101,12 +95,12 @@ end
 measure("Scoring.evaluate (Pinfu/Tanyao)", 50_000) do
   PaiCalc::Scoring.evaluate(
     manzu: pinfu_m, pinzu: pinfu_p, souzu: pinfu_s, zihai: pinfu_z,
-    win_tile: TILE_6M, context: pinfu_context
+    win_tile: PaiCalc::Tile::M6, context: pinfu_context
   )
 end
 measure("Scoring.evaluate (Complex Chin.)", 10_000) do
   PaiCalc::Scoring.evaluate(
     manzu: chinitsu_m, pinzu: chinitsu_p, souzu: chinitsu_s, zihai: chinitsu_z,
-    win_tile: TILE_5M, context: chinitsu_context
+    win_tile: PaiCalc::Tile::M5, context: chinitsu_context
   )
 end

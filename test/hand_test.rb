@@ -12,9 +12,6 @@ class HandTest < Minitest::Test
   RANK_5 = 4
   RANK_9 = 8
 
-  TILE_3P = 11
-  WHITE_DRAGON_TILE = 31
-  KAMICHA_SEAT = 3
   POSITIVE_FIXNUM_LIMIT = 1 << 62
 
   def test_seat_constants
@@ -120,45 +117,45 @@ class HandTest < Minitest::Test
     refute Hand.open_hand?(melds)
 
     # Closed quad preserves menzen status
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: WHITE_DRAGON_TILE)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::WHITE_DRAGON)
     assert_equal 1, Hand.meld_count(melds)
     assert Hand.menzen?(melds)
     refute Hand.open_hand?(melds)
 
     # Open Chii with 1 red dora (345p -> base 3p, red_count=1, from kamicha)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: TILE_3P, red_count: 1, from_seat: KAMICHA_SEAT)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, red_count: 1, from_seat: Hand::SEAT_KAMICHA)
     assert_equal 2, Hand.meld_count(melds)
     refute Hand.menzen?(melds)
     assert Hand.open_hand?(melds)
 
     first_slot = Hand.meld_slot(melds, 0)
     assert_equal Hand::MELD_CLOSED_QUAD, Hand.meld_type(first_slot)
-    assert_equal WHITE_DRAGON_TILE, Hand.meld_base_tile(first_slot)
+    assert_equal Tile::WHITE_DRAGON, Hand.meld_base_tile(first_slot)
 
     second_slot = Hand.meld_slot(melds, 1)
     assert_equal Hand::MELD_CHII, Hand.meld_type(second_slot)
-    assert_equal TILE_3P, Hand.meld_base_tile(second_slot)
+    assert_equal Tile::P3, Hand.meld_base_tile(second_slot)
     assert_equal 1, Hand.meld_red_count(second_slot)
-    assert_equal KAMICHA_SEAT, Hand.meld_from_seat(second_slot)
+    assert_equal Hand::SEAT_KAMICHA, Hand.meld_from_seat(second_slot)
 
     # Meld tile counts across closed quad, chii, and pon
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: TILE_3P, from_seat: KAMICHA_SEAT)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: 1, from_seat: 1) # Pon of 2m
-    assert_equal 4, Hand.meld_tile_count(melds, WHITE_DRAGON_TILE)
-    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P)
-    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P + 1)
-    assert_equal 2, Hand.meld_tile_count(melds, TILE_3P + 2)
-    assert_equal 3, Hand.meld_tile_count(melds, 1)
-    assert_equal 0, Hand.meld_tile_count(melds, 0)
-    assert_equal 0, Hand.meld_tile_count(0, WHITE_DRAGON_TILE)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, from_seat: Hand::SEAT_KAMICHA)
+    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: Tile::M2, from_seat: Hand::SEAT_SHIMOCHA)
+    assert_equal 4, Hand.meld_tile_count(melds, Tile::WHITE_DRAGON)
+    assert_equal 2, Hand.meld_tile_count(melds, Tile::P3)
+    assert_equal 2, Hand.meld_tile_count(melds, Tile::P4)
+    assert_equal 2, Hand.meld_tile_count(melds, Tile::P5)
+    assert_equal 3, Hand.meld_tile_count(melds, Tile::M2)
+    assert_equal 0, Hand.meld_tile_count(melds, Tile::M1)
+    assert_equal 0, Hand.meld_tile_count(0, Tile::WHITE_DRAGON)
 
     # tile_count_by_id across all 4 suits
     manzu, pinzu, souzu, zihai = Hand.parse("11m5p999s77z")
-    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 0)
-    assert_equal 1, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 13)
-    assert_equal 3, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 26)
-    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 33)
-    assert_equal 0, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: 27)
+    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: Tile::M1)
+    assert_equal 1, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: Tile::P5)
+    assert_equal 3, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: Tile::S9)
+    assert_equal 2, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: Tile::RED_DRAGON)
+    assert_equal 0, Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: Tile::EAST)
   end
 
   def test_parse_rejects_tile_count_and_red_dora_overflow
