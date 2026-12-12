@@ -159,7 +159,7 @@ PaiCalc::Shanten.calculate(manzu:, pinzu:, souzu:, zihai:) # => 0
 
 # 2. Waits & tenpai check (returns 34-bit Fixnum bitmask)
 waits = PaiCalc::Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:)
-PaiCalc::Hand.format_mask(waits) # => "147m"
+PaiCalc::Tile.format_mask(waits) # => "147m"
 PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:) # => true
 
 # 4-tile self-exhaustion with own melds/closed quads -> excluded from waits (noten if none remain)

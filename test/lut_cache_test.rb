@@ -113,6 +113,25 @@ class LutCacheTest < Minitest::Test
     PaiCalc.boot!
   end
 
+  def test_cache_path_changes_when_tile_source_changes
+    Dir.mktmpdir("paicalc_lut_tile_digest_test") do |cache_dir|
+      LUT.reset!
+      original_path = LUT.cache_path(cache_dir: cache_dir)
+
+      tile_path = File.expand_path("../lib/paicalc/tile.rb", __dir__)
+      mutated_path =
+        with_mutated_source_file(tile_path, "\n# mutated\n") do
+          LUT.reset!
+          LUT.cache_path(cache_dir: cache_dir)
+        end
+
+      refute_equal original_path, mutated_path
+    end
+  ensure
+    LUT.reset!
+    PaiCalc.boot!
+  end
+
   private
 
   def with_mutated_source_file(target_path, suffix)

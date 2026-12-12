@@ -162,7 +162,7 @@ class ShantenTest < Minitest::Test
       fixed_meld_count = trial % 5
       closed_size = (3 * (4 - fixed_meld_count)) + (trial.even? ? 1 : 2)
       concentrated_hand = (trial % 4).zero?
-      tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Hand::TILE_KIND_COUNT
+      tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Tile::TILE_KIND_COUNT
 
       counts = draw_random_counts(rng, closed_size, tile_limit)
       manzu, pinzu, souzu, zihai = encode_hand_from_counts(counts)
@@ -178,7 +178,7 @@ class ShantenTest < Minitest::Test
   private
 
   def draw_random_counts(rng, closed_size, tile_limit)
-    counts = Array.new(Hand::TILE_KIND_COUNT, 0)
+    counts = Array.new(Tile::TILE_KIND_COUNT, 0)
     picked = 0
     while picked < closed_size
       tile = rng.rand(tile_limit)
@@ -203,7 +203,7 @@ class ShantenTest < Minitest::Test
   end
 
   def counts_from_hand(manzu, pinzu, souzu, zihai)
-    Array.new(Hand::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) }
+    Array.new(Tile::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) }
   end
 
   # Completely independent mathematical oracle computing exact regular shanten by

@@ -57,8 +57,8 @@ module PaiCalc
     TRIPLET_TILES = Hand::TRIPLET_TILES
     HEAD_TILES = Hand::HEAD_TILES
     MAX_COPIES_BEFORE_HEAD = Hand::MAX_TILE_COPIES - HEAD_TILES
-    SEQUENCE_START_COUNT = Hand::SEQUENCE_MAX_START_RANK + 1 # 123..789 (7 sequences)
-    SUIT_MELD_CHOICES = Hand::SUIT_RANK_COUNT + SEQUENCE_START_COUNT # 9 triplets + 7 sequences
+    SEQUENCE_START_COUNT = Tile::SEQUENCE_MAX_START_RANK + 1 # 123..789 (7 sequences)
+    SUIT_MELD_CHOICES = Tile::SUIT_RANK_COUNT + SEQUENCE_START_COUNT # 9 triplets + 7 sequences
 
     # Bit-position masks across nine 3-bit tile-count slots (used to verify every slot <= 4)
     SLOT_BIT2_MASK = 0x4924924 # 0b100 repeated 9 times
@@ -75,7 +75,11 @@ module PaiCalc
     CACHE_DIGEST_LENGTH = 12
     EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + ZIHAI_SIZE) * UINT64_BYTES)
     ZIHAI_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
-    TABLE_SOURCE_FILES = [__FILE__, File.expand_path("hand.rb", __dir__)].freeze
+    TABLE_SOURCE_FILES = [
+      __FILE__,
+      File.expand_path("tile.rb", __dir__),
+      File.expand_path("hand.rb", __dir__)
+    ].freeze
 
     private_constant :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
@@ -205,16 +209,16 @@ module PaiCalc
       def build_suit_table
         table = Array.new(SUIT_SIZE, ALL_LANES_INFINITY)
         seed_suit_exact_states(table)
-        propagate_min_distances!(table, Hand::SUIT_RANK_COUNT, SUIT_SIZE)
-        pack_pairs_and_kinds!(table, Hand::SUIT_RANK_COUNT)
+        propagate_min_distances!(table, Tile::SUIT_RANK_COUNT, SUIT_SIZE)
+        pack_pairs_and_kinds!(table, Tile::SUIT_RANK_COUNT)
         table.freeze
       end
 
       def build_zihai_table
         table = Array.new(ZIHAI_SIZE, ALL_LANES_INFINITY)
         seed_zihai_exact_states(table)
-        propagate_min_distances!(table, Hand::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
-        pack_pairs_and_kinds!(table, Hand::ZIHAI_RANK_COUNT)
+        propagate_min_distances!(table, Tile::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
+        pack_pairs_and_kinds!(table, Tile::ZIHAI_RANK_COUNT)
         table.freeze
       end
 
@@ -225,7 +229,7 @@ module PaiCalc
         meld_count_deltas = Array.new(SUIT_MELD_CHOICES)
 
         rank = 0
-        while rank < Hand::SUIT_RANK_COUNT
+        while rank < Tile::SUIT_RANK_COUNT
           meld_index_deltas[rank] = TRIPLET_TILES * BASE5_WEIGHTS[rank]
           meld_count_deltas[rank] = TRIPLET_TILES << (rank * COUNT_BITS)
           rank += 1
@@ -233,7 +237,7 @@ module PaiCalc
 
         rank = 0
         while rank < SEQUENCE_START_COUNT
-          slot = Hand::SUIT_RANK_COUNT + rank
+          slot = Tile::SUIT_RANK_COUNT + rank
           meld_index_deltas[slot] = BASE5_WEIGHTS[rank] + BASE5_WEIGHTS[rank + 1] + BASE5_WEIGHTS[rank + 2]
           meld_count_deltas[slot] =
             (1 << (rank * COUNT_BITS)) |
@@ -251,7 +255,7 @@ module PaiCalc
 
         with_head_clear_mask = ~(LANE_MASK << ((HEAD_LANE_OFFSET + melds_used) * LANE_BITS))
         rank = 0
-        while rank < Hand::SUIT_RANK_COUNT
+        while rank < Tile::SUIT_RANK_COUNT
           copies = (counts >> (rank * COUNT_BITS)) & COUNT_MASK
           if copies <= MAX_COPIES_BEFORE_HEAD
             head_index = index + (HEAD_TILES * BASE5_WEIGHTS[rank])
@@ -300,7 +304,7 @@ module PaiCalc
 
         with_head_clear_mask = ~(LANE_MASK << ((HEAD_LANE_OFFSET + melds_used) * LANE_BITS))
         rank = 0
-        while rank < Hand::ZIHAI_RANK_COUNT
+        while rank < Tile::ZIHAI_RANK_COUNT
           rank_unused = used_mask.nobits?(1 << rank)
           table[index + (HEAD_TILES * BASE5_WEIGHTS[rank])] &= with_head_clear_mask if rank_unused
           rank += 1
@@ -309,7 +313,7 @@ module PaiCalc
         return if melds_used == MAX_MELDS
 
         rank = start_rank
-        while rank < Hand::ZIHAI_RANK_COUNT
+        while rank < Tile::ZIHAI_RANK_COUNT
           seed_zihai_recursive(
             table,
             melds_used + 1,

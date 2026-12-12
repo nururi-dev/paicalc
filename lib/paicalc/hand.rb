@@ -19,10 +19,7 @@ module PaiCalc
   #   18..26: 1s..9s (Souzu)
   #   27..33: 1z..7z (East, South, West, North, White, Green, Red)
   module Hand
-    # --- Tile Space & Suit Offsets ---
-    SUIT_RANK_COUNT = 9
-    ZIHAI_RANK_COUNT = 7
-    TILE_KIND_COUNT = 34
+    # --- Hand & Meld Limits ---
     MAX_TILE_COPIES = 4
     MAX_RED_DORA_PER_SUIT = 1
     MAX_HAND_TILES = 18
@@ -34,33 +31,13 @@ module PaiCalc
     TRIPLET_TILES = 3
     QUAD_TILES = 4
 
-    MANZU_OFFSET = 0
-    PINZU_OFFSET = 9
-    SOUZU_OFFSET = 18
-    ZIHAI_OFFSET = 27
-
-    EAST_TILE = 27
-    NORTH_TILE = 30
-    DRAGON_START = 31
-    WHITE_DRAGON_TILE = 31
-    GREEN_DRAGON_TILE = 32
-    RED_DRAGON_TILE = 33
-
-    TERMINAL_LOW_RANK = 0
-    RED_DORA_RANK = 4
-    SEQUENCE_MAX_START_RANK = 6
-    TERMINAL_HIGH_RANK = 8
-
     # --- Suit Bitfield Layout ---
     INDEX_MASK = 0x1FFFFF
     COUNT_SHIFT_BASE = 21
     COUNT_BITS_PER_RANK = 3
     COUNT_MASK = 0x7
-    SUIT_COUNTS_MASK = (1 << (SUIT_RANK_COUNT * COUNT_BITS_PER_RANK)) - 1
-    ZIHAI_COUNTS_MASK = (1 << (ZIHAI_RANK_COUNT * COUNT_BITS_PER_RANK)) - 1
-
-    SUIT_MASK_9 = (1 << SUIT_RANK_COUNT) - 1
-    ZIHAI_MASK_7 = (1 << ZIHAI_RANK_COUNT) - 1
+    SUIT_COUNTS_MASK = (1 << (Tile::SUIT_RANK_COUNT * COUNT_BITS_PER_RANK)) - 1
+    ZIHAI_COUNTS_MASK = (1 << (Tile::ZIHAI_RANK_COUNT * COUNT_BITS_PER_RANK)) - 1
 
     TOTAL_SHIFT = 48
     TOTAL_MASK = 0x1F
@@ -82,11 +59,11 @@ module PaiCalc
 
     # Single addition/subtraction delta updating base-5 index, 3-bit count, and suit total at once.
     TILE_DELTA =
-      Array.new(SUIT_RANK_COUNT) do |rank|
+      Array.new(Tile::SUIT_RANK_COUNT) do |rank|
         (1 << TOTAL_SHIFT) | (1 << (COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK))) | BASE5_WEIGHTS[rank]
       end.freeze
 
-    RED_DORA_DELTA = TILE_DELTA[RED_DORA_RANK] | RED_DORA_BIT
+    RED_DORA_DELTA = TILE_DELTA[Tile::RED_DORA_RANK] | RED_DORA_BIT
 
     # --- Packed Melds Integer Layout (56 bits, positive Fixnum < 2^62) ---
     #   4 meld slots of 13 bits each (bits 0..51):
@@ -117,19 +94,6 @@ module PaiCalc
     MELD_OPEN_SHIFT = MELD_COUNT_SHIFT + MELD_COUNT_BITS
     MELD_OPEN_BIT = 1 << MELD_OPEN_SHIFT
 
-    # --- 34-bit Tile Category Masks ---
-    TERMINAL_MASK =
-      (1 << (MANZU_OFFSET + TERMINAL_LOW_RANK)) | (1 << (MANZU_OFFSET + TERMINAL_HIGH_RANK)) |
-      (1 << (PINZU_OFFSET + TERMINAL_LOW_RANK)) | (1 << (PINZU_OFFSET + TERMINAL_HIGH_RANK)) |
-      (1 << (SOUZU_OFFSET + TERMINAL_LOW_RANK)) | (1 << (SOUZU_OFFSET + TERMINAL_HIGH_RANK))
-    ZIHAI_MASK = ZIHAI_MASK_7 << ZIHAI_OFFSET
-    NON_SIMPLE_MASK = TERMINAL_MASK | ZIHAI_MASK
-    SIMPLE_MASK = ((1 << TILE_KIND_COUNT) - 1) ^ NON_SIMPLE_MASK
-    # Green tiles (緑一色): 2s, 3s, 4s, 6s, 8s, Green Dragon
-    GREEN_MASK =
-      (1 << (SOUZU_OFFSET + 1)) | (1 << (SOUZU_OFFSET + 2)) | (1 << (SOUZU_OFFSET + 3)) |
-      (1 << (SOUZU_OFFSET + 5)) | (1 << (SOUZU_OFFSET + 7)) | (1 << GREEN_DRAGON_TILE)
-
     ASCII_ZERO = 48
     ASCII_ONE = 49
     private_constant :ASCII_ZERO, :ASCII_ONE
@@ -150,14 +114,14 @@ module PaiCalc
 
     # Returns the tile count (0..4) for a 0..33 tile_id across the four closed suit Fixnums.
     def tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
-      if tile_id < PINZU_OFFSET
-        tile_count(manzu, tile_id - MANZU_OFFSET)
-      elsif tile_id < SOUZU_OFFSET
-        tile_count(pinzu, tile_id - PINZU_OFFSET)
-      elsif tile_id < ZIHAI_OFFSET
-        tile_count(souzu, tile_id - SOUZU_OFFSET)
+      if tile_id < Tile::PINZU_OFFSET
+        tile_count(manzu, tile_id - Tile::MANZU_OFFSET)
+      elsif tile_id < Tile::SOUZU_OFFSET
+        tile_count(pinzu, tile_id - Tile::PINZU_OFFSET)
+      elsif tile_id < Tile::ZIHAI_OFFSET
+        tile_count(souzu, tile_id - Tile::SOUZU_OFFSET)
       else
-        tile_count(zihai, tile_id - ZIHAI_OFFSET)
+        tile_count(zihai, tile_id - Tile::ZIHAI_OFFSET)
       end
     end
 
@@ -175,18 +139,18 @@ module PaiCalc
     def present_mask(manzu:, pinzu:, souzu:, zihai:)
       mask = 0
       rank = 0
-      while rank < SUIT_RANK_COUNT
+      while rank < Tile::SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK)
-        mask |= (1 << (MANZU_OFFSET + rank)) if ((manzu >> shift) & COUNT_MASK) != 0
-        mask |= (1 << (PINZU_OFFSET + rank)) if ((pinzu >> shift) & COUNT_MASK) != 0
-        mask |= (1 << (SOUZU_OFFSET + rank)) if ((souzu >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (Tile::MANZU_OFFSET + rank)) if ((manzu >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (Tile::PINZU_OFFSET + rank)) if ((pinzu >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (Tile::SOUZU_OFFSET + rank)) if ((souzu >> shift) & COUNT_MASK) != 0
         rank += 1
       end
 
       rank = 0
-      while rank < ZIHAI_RANK_COUNT
+      while rank < Tile::ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK)
-        mask |= (1 << (ZIHAI_OFFSET + rank)) if ((zihai >> shift) & COUNT_MASK) != 0
+        mask |= (1 << (Tile::ZIHAI_OFFSET + rank)) if ((zihai >> shift) & COUNT_MASK) != 0
         rank += 1
       end
       mask
@@ -286,36 +250,14 @@ module PaiCalc
       [m, p, s, z]
     end
 
-    # Formats a 34-bit tile mask into MPSZ string (for debugging/display).
-    def format_mask(mask)
-      output = String.new
-      append_suit_mask(output, (mask >> MANZU_OFFSET) & SUIT_MASK_9, "m", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> PINZU_OFFSET) & SUIT_MASK_9, "p", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> SOUZU_OFFSET) & SUIT_MASK_9, "s", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> ZIHAI_OFFSET) & ZIHAI_MASK_7, "z", ZIHAI_RANK_COUNT)
-      output
-    end
-
     # Formats (manzu, pinzu, souzu, zihai) into MPSZ string (for debugging/display).
     def format(manzu:, pinzu:, souzu:, zihai:)
       output = String.new
-      append_suit_hand(output, manzu, "m", SUIT_RANK_COUNT)
-      append_suit_hand(output, pinzu, "p", SUIT_RANK_COUNT)
-      append_suit_hand(output, souzu, "s", SUIT_RANK_COUNT)
-      append_suit_hand(output, zihai, "z", ZIHAI_RANK_COUNT)
+      append_suit_hand(output, manzu, "m", Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, pinzu, "p", Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, souzu, "s", Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, zihai, "z", Tile::ZIHAI_RANK_COUNT)
       output
-    end
-
-    def tile_name(tile_id)
-      if tile_id < PINZU_OFFSET
-        "#{tile_id - MANZU_OFFSET + 1}m"
-      elsif tile_id < SOUZU_OFFSET
-        "#{tile_id - PINZU_OFFSET + 1}p"
-      elsif tile_id < ZIHAI_OFFSET
-        "#{tile_id - SOUZU_OFFSET + 1}s"
-      else
-        "#{tile_id - ZIHAI_OFFSET + 1}z"
-      end
     end
 
     # --- Private Formatting & Parsing Helpers ---
@@ -341,14 +283,14 @@ module PaiCalc
                  "More than #{MAX_RED_DORA_PER_SUIT} red dora in #{suit_char} " \
                  "(PaiCalc supports #{MAX_RED_DORA_PER_SUIT} red dora per m/p/s suit)"
           end
-          if tile_count(suit, RED_DORA_RANK) >= MAX_TILE_COPIES
+          if tile_count(suit, Tile::RED_DORA_RANK) >= MAX_TILE_COPIES
             fail ArgumentError, "More than #{MAX_TILE_COPIES} copies of 5#{suit_char}"
           end
 
           suit = add_red_dora(suit)
         else
           rank = digit - 1
-          invalid_zihai = (suit_char == "z") && (rank >= ZIHAI_RANK_COUNT)
+          invalid_zihai = (suit_char == "z") && (rank >= Tile::ZIHAI_RANK_COUNT)
           fail ArgumentError, "Invalid zihai tile #{digit}z" if invalid_zihai
           if tile_count(suit, rank) >= MAX_TILE_COPIES
             fail ArgumentError, "More than #{MAX_TILE_COPIES} copies of #{digit}#{suit_char}"
@@ -361,18 +303,6 @@ module PaiCalc
     end
     private_class_method :append_digits_to_suit
 
-    def append_suit_mask(output, suit_mask, suffix, rank_limit)
-      return if suit_mask.zero?
-
-      rank = 0
-      while rank < rank_limit
-        output << (rank + ASCII_ONE).chr if suit_mask.anybits?(1 << rank)
-        rank += 1
-      end
-      output << suffix
-    end
-    private_class_method :append_suit_mask
-
     def append_suit_hand(output, suit, suffix, rank_limit)
       return if suit_total(suit).zero?
 
@@ -380,7 +310,7 @@ module PaiCalc
       rank = 0
       while rank < rank_limit
         copies = tile_count(suit, rank)
-        render_red_dora = (rank == RED_DORA_RANK) && red_count.positive?
+        render_red_dora = (rank == Tile::RED_DORA_RANK) && red_count.positive?
         if render_red_dora
           red_count.times { output << "0" }
           (copies - red_count).times { output << "5" }

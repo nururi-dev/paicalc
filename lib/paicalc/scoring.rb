@@ -8,29 +8,29 @@ module PaiCalc
     AGARI_REGULAR = Shanten::AGARI_REGULAR
     AGARI_CHIITOITSU = Shanten::AGARI_CHIITOITSU
     AGARI_KOKUSHI = Shanten::AGARI_KOKUSHI
-    SUIT_RANK_COUNT = Hand::SUIT_RANK_COUNT
-    ZIHAI_RANK_COUNT = Hand::ZIHAI_RANK_COUNT
-    TILE_KIND_COUNT = Hand::TILE_KIND_COUNT
-    MANZU_OFFSET = Hand::MANZU_OFFSET
-    PINZU_OFFSET = Hand::PINZU_OFFSET
-    SOUZU_OFFSET = Hand::SOUZU_OFFSET
-    ZIHAI_OFFSET = Hand::ZIHAI_OFFSET
-    EAST_TILE = Hand::EAST_TILE
-    NORTH_TILE = Hand::NORTH_TILE
-    DRAGON_START = Hand::DRAGON_START
-    WHITE_DRAGON_TILE = Hand::WHITE_DRAGON_TILE
-    GREEN_DRAGON_TILE = Hand::GREEN_DRAGON_TILE
-    RED_DRAGON_TILE = Hand::RED_DRAGON_TILE
-    TERMINAL_LOW_RANK = Hand::TERMINAL_LOW_RANK
-    TERMINAL_HIGH_RANK = Hand::TERMINAL_HIGH_RANK
-    SEQUENCE_MAX_START_RANK = Hand::SEQUENCE_MAX_START_RANK
+    SUIT_RANK_COUNT = Tile::SUIT_RANK_COUNT
+    ZIHAI_RANK_COUNT = Tile::ZIHAI_RANK_COUNT
+    TILE_KIND_COUNT = Tile::TILE_KIND_COUNT
+    MANZU_OFFSET = Tile::MANZU_OFFSET
+    PINZU_OFFSET = Tile::PINZU_OFFSET
+    SOUZU_OFFSET = Tile::SOUZU_OFFSET
+    ZIHAI_OFFSET = Tile::ZIHAI_OFFSET
+    EAST_TILE = Tile::EAST
+    NORTH_TILE = Tile::NORTH
+    DRAGON_START = Tile::DRAGON_START
+    WHITE_DRAGON_TILE = Tile::WHITE_DRAGON
+    GREEN_DRAGON_TILE = Tile::GREEN_DRAGON
+    RED_DRAGON_TILE = Tile::RED_DRAGON
+    TERMINAL_LOW_RANK = Tile::TERMINAL_LOW_RANK
+    TERMINAL_HIGH_RANK = Tile::TERMINAL_HIGH_RANK
+    SEQUENCE_MAX_START_RANK = Tile::SEQUENCE_MAX_START_RANK
 
     COUNT_SHIFT_BASE = Hand::COUNT_SHIFT_BASE
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
     SUIT_COUNTS_MASK = Hand::SUIT_COUNTS_MASK
     ZIHAI_COUNTS_MASK = Hand::ZIHAI_COUNTS_MASK
-    SUIT_MASK_9 = Hand::SUIT_MASK_9
+    SUIT_MASK_9 = Tile::SUIT_MASK_9
     TOTAL_SHIFT = Hand::TOTAL_SHIFT
     TOTAL_MASK = Hand::TOTAL_MASK
 
@@ -868,12 +868,12 @@ module PaiCalc
       yaku = YAKU_CHIITOITSU
       yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
       yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
-      yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::ZIHAI_MASK).zero?
+      yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Tile::ZIHAI_MASK).zero?
       return yaku if count_yakuman_bits(yaku) > 0
 
       yaku |= situational_yaku_for(scoring_context, true, tsumo)
-      yaku |= YAKU_TANYAO if (all_tiles_mask & Hand::NON_SIMPLE_MASK).zero?
-      yaku |= YAKU_HONROUTOU if (all_tiles_mask & Hand::SIMPLE_MASK).zero?
+      yaku |= YAKU_TANYAO if (all_tiles_mask & Tile::NON_SIMPLE_MASK).zero?
+      yaku |= YAKU_HONROUTOU if (all_tiles_mask & Tile::SIMPLE_MASK).zero?
       yaku | flush_yaku_for(all_tiles_mask)
     end
     private_class_method :evaluate_chiitoitsu_yaku
@@ -919,7 +919,7 @@ module PaiCalc
       seat_wind = (scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK
 
       yaku = situational_yaku_for(scoring_context, menzen, tsumo)
-      yaku |= yakuhai_yaku_for(triplet_mask, round_wind, seat_wind) unless (triplet_mask & Hand::ZIHAI_MASK).zero?
+      yaku |= yakuhai_yaku_for(triplet_mask, round_wind, seat_wind) unless (triplet_mask & Tile::ZIHAI_MASK).zero?
 
       pinfu_eligible =
         menzen &&
@@ -927,7 +927,7 @@ module PaiCalc
         (wait_type == WAIT_RYANMEN) &&
         !yakuhai_tile?(head, round_wind, seat_wind)
       yaku |= YAKU_PINFU if pinfu_eligible
-      yaku |= YAKU_TANYAO if (all_tiles_mask & Hand::NON_SIMPLE_MASK).zero?
+      yaku |= YAKU_TANYAO if (all_tiles_mask & Tile::NON_SIMPLE_MASK).zero?
 
       if menzen && (sequence_count >= 2) && (popcount(sequence_mask) < sequence_count)
         yaku |= peikou_yaku_for(packed_melds)
@@ -1000,9 +1000,9 @@ module PaiCalc
       elsif (wind_triplets == 3) && wind_head
         yakuman |= YAKU_SHOUSUUSHII
       end
-      yakuman |= YAKU_TSUUIISOU if (all_tiles_mask & ~Hand::ZIHAI_MASK).zero?
-      yakuman |= YAKU_RYUUIISOU if (all_tiles_mask & ~Hand::GREEN_MASK).zero?
-      yakuman |= YAKU_CHINROUTOU if (all_tiles_mask & ~Hand::TERMINAL_MASK).zero?
+      yakuman |= YAKU_TSUUIISOU if (all_tiles_mask & ~Tile::ZIHAI_MASK).zero?
+      yakuman |= YAKU_RYUUIISOU if (all_tiles_mask & ~Tile::GREEN_MASK).zero?
+      yakuman |= YAKU_CHINROUTOU if (all_tiles_mask & ~Tile::TERMINAL_MASK).zero?
       yakuman |= YAKU_CHUUREN_9 if chuuren_grade == CHUUREN_PURE_NINE
       yakuman |= YAKU_CHUUREN if chuuren_grade == CHUUREN_NORMAL
       yakuman |= YAKU_SUUKANTSU if quad_count == MELD_GOAL
@@ -1025,15 +1025,15 @@ module PaiCalc
 
     # Honroutou / Junchan / Chanta (mutually exclusive)
     def evaluate_terminal_yaku(all_tiles_mask, head, sequence_mask, triplet_mask, sequence_count)
-      return YAKU_HONROUTOU if (all_tiles_mask & Hand::SIMPLE_MASK).zero?
+      return YAKU_HONROUTOU if (all_tiles_mask & Tile::SIMPLE_MASK).zero?
       return 0 if sequence_count.zero?
       return 0 unless (sequence_mask & ~EDGE_SEQUENCE_MASK).zero?
 
-      terminal_head = (Hand::TERMINAL_MASK & (1 << head)) != 0
-      return YAKU_JUNCHAN if (triplet_mask & ~Hand::TERMINAL_MASK).zero? && terminal_head
+      terminal_head = (Tile::TERMINAL_MASK & (1 << head)) != 0
+      return YAKU_JUNCHAN if (triplet_mask & ~Tile::TERMINAL_MASK).zero? && terminal_head
 
-      non_simple_head = (Hand::NON_SIMPLE_MASK & (1 << head)) != 0
-      return YAKU_CHANTA if (triplet_mask & Hand::SIMPLE_MASK).zero? && non_simple_head
+      non_simple_head = (Tile::NON_SIMPLE_MASK & (1 << head)) != 0
+      return YAKU_CHANTA if (triplet_mask & Tile::SIMPLE_MASK).zero? && non_simple_head
 
       0
     end
@@ -1088,7 +1088,7 @@ module PaiCalc
             when PACKED_QUAD_CLOSED    then QUAD_CLOSED_SIMPLE_FU
             else 0
             end
-          fu += (Hand::NON_SIMPLE_MASK & (1 << base)).zero? ? simple_fu : (simple_fu * NON_SIMPLE_FU_MULTIPLIER)
+          fu += (Tile::NON_SIMPLE_MASK & (1 << base)).zero? ? simple_fu : (simple_fu * NON_SIMPLE_FU_MULTIPLIER)
         end
         index += 1
       end
@@ -1201,7 +1201,7 @@ module PaiCalc
       souzu_present = (all_tiles_mask & (SUIT_MASK_9 << SOUZU_OFFSET)).zero? ? 0 : 1
       return 0 unless (manzu_present + pinzu_present + souzu_present) == 1
 
-      (all_tiles_mask & Hand::ZIHAI_MASK).zero? ? YAKU_CHINITSU : YAKU_HONITSU
+      (all_tiles_mask & Tile::ZIHAI_MASK).zero? ? YAKU_CHINITSU : YAKU_HONITSU
     end
     private_class_method :flush_yaku_for
 

@@ -20,7 +20,7 @@ module PaiCalc
     STANDING_TILES_TENPAI_MOD = 1
     STANDING_TILES_DISCARD_MOD = 2
     SEQUENCE_BIT_PATTERN = 0b111
-    SEQUENCE_MAX_START_RANK = Hand::SEQUENCE_MAX_START_RANK
+    SEQUENCE_MAX_START_RANK = Tile::SEQUENCE_MAX_START_RANK
     TRIPLET_TILES = Hand::TRIPLET_TILES
     QUAD_TILES = Hand::QUAD_TILES
     CHII_KIND_COUNT = 3
@@ -148,8 +148,8 @@ module PaiCalc
 
     def valid_sequence_mask?(present)
       base_tile = present.bit_length - CHII_KIND_COUNT
-      return false if (base_tile.negative?) || (base_tile >= Hand::ZIHAI_OFFSET)
-      return false if (base_tile % Hand::SUIT_RANK_COUNT) > SEQUENCE_MAX_START_RANK
+      return false if (base_tile.negative?) || (base_tile >= Tile::ZIHAI_OFFSET)
+      return false if (base_tile % Tile::SUIT_RANK_COUNT) > SEQUENCE_MAX_START_RANK
 
       present == (SEQUENCE_BIT_PATTERN << base_tile)
     end
@@ -241,11 +241,11 @@ module PaiCalc
         fail ArgumentError, "hand plus #{meld_count} #{meld_noun} exceeds 4 melds and 1 pair"
       end
 
-      Hand::TILE_KIND_COUNT.times do |tile_id|
+      Tile::TILE_KIND_COUNT.times do |tile_id|
         combined = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:) +
                    Hand.meld_tile_count(packed_melds, tile_id)
         if combined > Hand::MAX_TILE_COPIES
-          fail ArgumentError, "too many copies of #{Hand.tile_name(tile_id)} (max #{Hand::MAX_TILE_COPIES})"
+          fail ArgumentError, "too many copies of #{Tile.name(tile_id)} (max #{Hand::MAX_TILE_COPIES})"
         end
       end
     end
@@ -298,7 +298,7 @@ module PaiCalc
     private_class_method :waits_or_effective_tiles_line
 
     def format_tile_mask(mask)
-      mask.zero? ? EMPTY_MASK_LABEL : Hand.format_mask(mask)
+      mask.zero? ? EMPTY_MASK_LABEL : Tile.format_mask(mask)
     end
     private_class_method :format_tile_mask
 
@@ -323,7 +323,7 @@ module PaiCalc
 
     def build_discard_rows(m, p, s, z, packed_melds, discards_mask)
       rows = []
-      Hand::TILE_KIND_COUNT.times do |tile_id|
+      Tile::TILE_KIND_COUNT.times do |tile_id|
         next unless discards_mask.anybits?(1 << tile_id)
 
         next_m, next_p, next_s, next_z = remove_tile_by_id(m, p, s, z, tile_id)
@@ -332,7 +332,7 @@ module PaiCalc
         )
         rows << {
           tile_id: tile_id,
-          tile: Hand.tile_name(tile_id),
+          tile: Tile.name(tile_id),
           acceptances: Waits.acceptances(
             mask: effective_tiles_mask, manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds
           ),
@@ -344,14 +344,14 @@ module PaiCalc
     private_class_method :build_discard_rows
 
     def remove_tile_by_id(m, p, s, z, tile_id)
-      if tile_id < Hand::PINZU_OFFSET
+      if tile_id < Tile::PINZU_OFFSET
         [Hand.remove_tile(m, tile_id), p, s, z]
-      elsif tile_id < Hand::SOUZU_OFFSET
-        [m, Hand.remove_tile(p, tile_id - Hand::PINZU_OFFSET), s, z]
-      elsif tile_id < Hand::ZIHAI_OFFSET
-        [m, p, Hand.remove_tile(s, tile_id - Hand::SOUZU_OFFSET), z]
+      elsif tile_id < Tile::SOUZU_OFFSET
+        [m, Hand.remove_tile(p, tile_id - Tile::PINZU_OFFSET), s, z]
+      elsif tile_id < Tile::ZIHAI_OFFSET
+        [m, p, Hand.remove_tile(s, tile_id - Tile::SOUZU_OFFSET), z]
       else
-        [m, p, s, Hand.remove_tile(z, tile_id - Hand::ZIHAI_OFFSET)]
+        [m, p, s, Hand.remove_tile(z, tile_id - Tile::ZIHAI_OFFSET)]
       end
     end
     private_class_method :remove_tile_by_id
