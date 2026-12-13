@@ -343,6 +343,8 @@ module PaiCalc
 
     # --- Public Context Builder & Result Unpackers (0-alloc) ---
 
+    # Packs win conditions, winds, dora count, and honba into a 27-bit Fixnum context.
+    # dora_count: regular + ura dora only (red dora in hand/melds are auto-counted by evaluate/yaku_mask).
     def pack_context(win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0)
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)

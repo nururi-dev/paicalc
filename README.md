@@ -180,7 +180,8 @@ PaiCalc::Hand.parse("23567m234p55678s 4m").then do |manzu, pinzu, souzu, zihai, 
   context = PaiCalc::Scoring.pack_context(
     win_conditions: PaiCalc::Scoring::CONTEXT_TSUMO,
     round_wind: PaiCalc::Scoring::WIND_EAST,
-    seat_wind: PaiCalc::Scoring::WIND_SOUTH
+    seat_wind: PaiCalc::Scoring::WIND_SOUTH,
+    dora_count: 0 # regular + ura dora only (red dora in hand/melds are auto-counted)
   )
   result = PaiCalc::Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:)
   PaiCalc::Scoring.han(result)          # => 3
@@ -202,7 +203,7 @@ end
 | Kazoe Yakuman (数え役満) | Enabled (13+ han) |
 | Single Double Yakuman (単独ダブル役満) | Disabled |
 | Composite Yakuman (複合役満) | Enabled |
-| Dora / Honba capacity | Dora 6-bit (0..63), Honba 8-bit (0..255), clamped without wraparound |
+| Dora / Honba capacity | Dora 6-bit (0..63; `dora_count:` is regular + ura dora only, red dora auto-counted from hand/melds), Honba 8-bit (0..255), clamped without wraparound |
 
 ## LUT Binary Cache & API Notes
 
