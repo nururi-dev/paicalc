@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- Support for Ruby 3.3, 3.4, and 4.0. The gem now requires Ruby 4.1 or later.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

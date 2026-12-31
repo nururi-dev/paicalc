@@ -50,7 +50,7 @@ ruby --yjit -Ilib bench/benchmark.rb
 
 ## Requirements
 
-- **Ruby 3.3+** (**Ruby 4.0+ with `--yjit` recommended** — developed and verified primarily on Ruby 4.0)
+- **Ruby 4.1+** (`--yjit` recommended)
 
 ## Installation
 

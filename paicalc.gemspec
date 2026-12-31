@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
     "and O(1) lookup tables, optimized for Ruby YJIT."
   spec.homepage = "https://github.com/nururi-dev/paicalc"
   spec.license = "MIT"
-  spec.required_ruby_version = ">= 3.3"
+  spec.required_ruby_version = ">= 4.1"
 
   spec.metadata["source_code_uri"] = spec.homepage
   spec.metadata["bug_tracker_uri"] = "#{spec.homepage}/issues"

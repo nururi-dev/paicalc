@@ -1,7 +1,7 @@
 # PaiCalc Project Rules
 
 ## Architecture Invariants
-- **100% Pure Ruby**: No C extensions, Rust, or FFI. Target latest stable Ruby managed via `mise.toml` (Ruby 4.0+ with `--yjit`).
+- **100% Pure Ruby**: No C extensions, Rust, or FFI. Target latest stable Ruby managed via `mise.toml` (Ruby 4.1+ with `--yjit`).
 - **Strict Zero Heap Allocation on Hot Paths**: Every hot-path method (`Hand`, `Shanten`, `Waits`, `Furiten`, `Scoring`) must maintain `GC.stat(:total_allocated_objects)` delta == `0` after YJIT warmup.
   - Represent suits and melds solely as ≤63-bit packed Fixnums; no `Array`, custom tile/hand objects, `dup`, or `clone` during calculation.
   - Keep shanten calculation O(1) via startup-precomputed LUTs (`5^9` suit entries, `5^7` zihai entries) with zero DFS/recursion.

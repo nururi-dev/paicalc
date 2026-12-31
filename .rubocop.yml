@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 AllCops:
-  TargetRubyVersion: 3.3
+  TargetRubyVersion: 4.1
   NewCops: enable
   SuggestExtensions: false
 

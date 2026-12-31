@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.3", "3.4", "4.0"]
+        ruby: ["4.1"]
 
     steps:
       - uses: actions/checkout@v7
@@ -23,7 +23,6 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
-          # Ruby 3.3/3.4 ship Bundler 2.x, which silently ignores BUNDLE_COOLDOWN.
           bundler: latest
           bundler-cache: true
 
@@ -58,7 +57,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
           bundler: latest
           bundler-cache: true
 
