@@ -31,6 +31,24 @@ class CliTest < Minitest::Test
     assert_includes stdout, "Waits:   123456789m (9 kinds, 23 tiles)"
   end
 
+  def test_enables_zjit_by_default
+    skip "ZJIT is not built into this Ruby" unless defined?(RubyVM::ZJIT)
+
+    stdout, stderr, status = run_cli("1112345678999m")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "JIT=ZJIT)"
+  end
+
+  def test_keeps_yjit_when_already_enabled
+    skip "YJIT is not built into this Ruby" unless defined?(RubyVM::YJIT)
+
+    stdout, stderr, status = Open3.capture3(RbConfig.ruby, "--yjit", EXE_PATH, "1112345678999m")
+    assert_predicate status, :success?
+    assert_equal "", stderr
+    assert_includes stdout, "JIT=YJIT)"
+  end
+
   def test_iishanten_hand_shows_effective_tiles
     stdout, stderr, status = run_cli("123m459p78s11122z")
     assert_predicate status, :success?

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The `paicalc` command enables ZJIT instead of YJIT, and its `Time:` line reports the active JIT as `JIT=ZJIT`, `JIT=YJIT`, or `JIT=off` instead of `YJIT=on` or `YJIT=off`.
+
 ### Removed
 - Support for Ruby 3.3, 3.4, and 4.0. The gem now requires Ruby 4.1 or later.
 

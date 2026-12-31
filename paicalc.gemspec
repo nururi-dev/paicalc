@@ -11,7 +11,7 @@ Gem::Specification.new do |spec|
   spec.description =
     "100% Pure Ruby, zero-heap-allocation Riichi Mahjong calculation engine " \
     "(shanten, waits, furiten, and scoring) built with bit-packed Fixnums " \
-    "and O(1) lookup tables, optimized for Ruby YJIT."
+    "and O(1) lookup tables, optimized for Ruby ZJIT."
   spec.homepage = "https://github.com/nururi-dev/paicalc"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 4.1"

@@ -26,10 +26,10 @@ jobs:
           bundler: latest
           bundler-cache: true
 
-      - name: Run Minitest (with YJIT and warnings)
-        run: ruby --yjit -w -Ilib:test -e 'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }'
+      - name: Run Minitest (with ZJIT and warnings)
+        run: ruby --zjit -w -Ilib:test -e 'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }'
 
-      - name: Run Minitest (without YJIT)
+      - name: Run Minitest (without JIT)
         run: ruby -w -Ilib:test -e 'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }'
 
       - name: Build and smoke-test gem package

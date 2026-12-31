@@ -1,6 +1,6 @@
 # paicalc
 
-A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine optimized for YJIT, the JIT (Just-In-Time compiler) built into Ruby.
+A **100% Pure Ruby**, **zero-heap-allocation** Riichi Mahjong calculation engine optimized for ZJIT, the JIT (Just-In-Time compiler) built into Ruby.
 
 `paicalc` provides low-level, pure-function calculation primitives for Mahjong game servers, AI search, and efficiency analyzers without any C or Rust extensions, FFI (Foreign Function Interface) bindings, or runtime gem dependencies.
 
@@ -15,42 +15,42 @@ Pure Ruby also has practical benefits. Fast Mahjong engines are usually written 
 - **One process, one language**: A Rails game server or a Ruby bot calls `paicalc` with plain method calls. There is no FFI boundary, no IPC (Inter-Process Communication), and no serialization between your code and the engine.
 - **Installs wherever Ruby runs**: The gem needs no compiler toolchain and no prebuilt binary per platform, so a deploy cannot fail on a native-extension build.
 - **Readable and debuggable end to end**: Every line, including the lookup-table builder, is Ruby that you can read, step through with `debug`, and patch locally.
-- **YJIT makes it fast enough**: The hot paths use only integer arithmetic and allocate nothing, a code shape that YJIT compiles well. About 225 ns per shanten calculation is fast enough for real-time game servers and Monte Carlo search.
+- **ZJIT makes it fast enough**: The hot paths use only integer arithmetic and allocate nothing, a code shape that ZJIT compiles well. About 100 ns per shanten calculation is fast enough for real-time game servers and Monte Carlo search.
 
 ## Key Properties
 
 - **100% Pure Ruby & Zero Runtime Dependencies**: Uses only Ruby standard library (`digest`, `fileutils`).
-- **Strict Zero Heap Allocation**: After YJIT warms up, calculations create no Ruby objects, so they leave no garbage for the GC (Garbage Collector) to collect. An AI search or a simulation can run millions of shanten or scoring calls without GC pauses, and per-request latency in a game server stays flat. The test suite and the benchmark check every hot path: `Hand` tile operations, `Shanten`, `Waits`, `Furiten`, and `Scoring`.
-- **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a lookup in precomputed per-suit LUTs (Lookup Tables), and bit-parallel integer arithmetic combines the suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.0 + YJIT (arm64), from the [benchmark](#benchmark-ruby-4010--yjit-arm64):
-  - Shanten: about 225 ns per hand (4.4 million ops/s)
-  - Waits: about 1.1 to 1.4 µs per hand
-  - Furiten: about 24 ns per check
-  - Scoring: about 1.6 µs for a pinfu/tanyao hand, about 14 µs for a complex chinitsu hand
-- **Predictable Memory Footprint**: The lookup tables hold about 16 MB of integers per process. `PaiCalc.boot!` loads them in about 25 ms from a 16 MB on-disk cache, or builds them in about 0.7 s on the first run. Process RSS (Resident Set Size) grows by about 32 MB after a cached boot and by about 16 MB after an uncached build. Forked workers share the tables through Copy-on-Write.
+- **Strict Zero Heap Allocation**: After ZJIT warms up, calculations create no Ruby objects, so they leave no garbage for the GC (Garbage Collector) to collect. An AI search or a simulation can run millions of shanten or scoring calls without GC pauses, and per-request latency in a game server stays flat. The test suite and the benchmark check every hot path: `Hand` tile operations, `Shanten`, `Waits`, `Furiten`, and `Scoring`.
+- **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a lookup in precomputed per-suit LUTs (Lookup Tables), and bit-parallel integer arithmetic combines the suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.1 + ZJIT (arm64), from the [benchmark](#benchmark-ruby-410--zjit-arm64):
+  - Shanten: about 100 ns per hand (10 million ops/s)
+  - Waits: about 0.2 to 0.5 µs per hand
+  - Furiten: about 18 ns per check
+  - Scoring: about 0.9 µs for a pinfu/tanyao hand, about 4.4 µs for a complex chinitsu hand
+- **Predictable Memory Footprint**: The lookup tables hold about 16 MB of integers per process. `PaiCalc.boot!` loads them in about 25 ms from a 16 MB on-disk cache, or builds them in about 0.6 s on the first run. Process RSS (Resident Set Size) grows by about 32 MB after a cached boot and by about 16 MB after an uncached build. Forked workers share the tables through Copy-on-Write.
 - **Shanten to Points**: Covers shanten (regular, chiitoitsu, and kokushi), waits and effective tiles, furiten, and scoring with every yaku, fu, and yakuman.
 
-## Benchmark (Ruby 4.0.10 + YJIT, arm64)
+## Benchmark (Ruby 4.1.0 + ZJIT, arm64)
 
 | Operation | Throughput | Latency | Heap Allocations |
 |---|---:|---:|---:|
 | `PaiCalc.boot!` (binary cache) | — | `22 ms` | startup only |
-| `Shanten.regular` (O(1) LUT) | `5,680,205 ops/s` | `176.0 ns/op` | `0` |
-| `Shanten.calculate` (O(1) LUT) | `4,444,642 ops/s` | `225.0 ns/op` | `0` |
-| `Waits.waits_mask` (4-suit tenpai) | `718,417 ops/s` | `1.39 µs/op` | `0` |
-| `Waits.waits_mask` (1-suit chuuren) | `897,424 ops/s` | `1.11 µs/op` | `0` |
-| `Furiten.furiten?` (bitwise O(1)) | `41,635,440 ops/s` | `24.0 ns/op` | `0` |
-| `Scoring.evaluate` (Pinfu / Tanyao) | `609,466 ops/s` | `1.64 µs/op` | `0` |
-| `Scoring.evaluate` (Complex Chinitsu) | `71,515 ops/s` | `13.98 µs/op` | `0` |
+| `Shanten.regular` (O(1) LUT) | `11,475,128 ops/s` | `87.1 ns/op` | `0` |
+| `Shanten.calculate` (O(1) LUT) | `10,055,304 ops/s` | `99.4 ns/op` | `0` |
+| `Waits.waits_mask` (4-suit tenpai) | `1,906,941 ops/s` | `524.4 ns/op` | `0` |
+| `Waits.waits_mask` (1-suit chuuren) | `5,894,489 ops/s` | `169.6 ns/op` | `0` |
+| `Furiten.furiten?` (bitwise O(1)) | `55,741,360 ops/s` | `17.9 ns/op` | `0` |
+| `Scoring.evaluate` (Pinfu / Tanyao) | `1,164,687 ops/s` | `858.6 ns/op` | `0` |
+| `Scoring.evaluate` (Complex Chinitsu) | `225,810 ops/s` | `4.43 µs/op` | `0` |
 
 Run locally via:
 
 ```bash
-ruby --yjit -Ilib bench/benchmark.rb
+ruby --zjit -Ilib bench/benchmark.rb
 ```
 
 ## Requirements
 
-- **Ruby 4.1+** (`--yjit` recommended)
+- **Ruby 4.1+** (`--zjit` recommended)
 
 ## Installation
 
@@ -79,7 +79,7 @@ $ paicalc 1112345678999m
 Hand:    1112345678999m (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=4, kokushi=10]
 Waits:   123456789m (9 kinds, 23 tiles)
-Time:    calc=228.0 µs (boot=22.83 ms/cache, YJIT=on)
+Time:    calc=386.0 µs (boot=23.23 ms/cache, JIT=ZJIT)
 ```
 
 Iishanten (1 away from tenpai):
@@ -89,7 +89,7 @@ $ paicalc 23456m24p678s115z
 Hand:    23456m24p678s115z (13 tiles)
 Shanten: 1 [regular=1, chiitoitsu=5, kokushi=10]
 Effective tiles: 147m3p (4 kinds, 15 tiles)
-Time:    calc=261.0 µs (boot=22.47 ms/cache, YJIT=on)
+Time:    calc=429.0 µs (boot=20.37 ms/cache, JIT=ZJIT)
 ```
 
 Ryanshanten (2 away from tenpai):
@@ -99,7 +99,7 @@ $ paicalc 2356m2468p678s11z
 Hand:    2356m2468p678s11z (13 tiles)
 Shanten: 2 [regular=2, chiitoitsu=5, kokushi=11]
 Effective tiles: 147m357p (6 kinds, 24 tiles)
-Time:    calc=254.0 µs (boot=23.29 ms/cache, YJIT=on)
+Time:    calc=408.0 µs (boot=20.52 ms/cache, JIT=ZJIT)
 ```
 
 A 14-tile hand lists the best discards, ranked by how many tiles each discard accepts:
@@ -117,7 +117,7 @@ Best discards:
   打 6s  -> 15 tiles (5p1459s)
   打 2s  -> 14 tiles (1m8p378s)
   打 8s  -> 14 tiles (1m8p237s)
-Time:    calc=5.15 ms (boot=22.76 ms/cache, YJIT=on)
+Time:    calc=1.69 ms (boot=21.42 ms/cache, JIT=ZJIT)
 ```
 
 Open melds (`-o`, here including an open quad) and closed melds (`-c`):
@@ -127,7 +127,7 @@ $ paicalc -o 123p,3333s -c 4444m 1113z
 Hand:    1113z (4 tiles, open_melds=123p,3333s, closed_melds=4444m)
 Shanten: Tenpai (0)
 Waits:   3z (1 kind, 3 tiles)
-Time:    calc=2.48 ms (boot=19.38 ms/cache, YJIT=on)
+Time:    calc=1.29 ms (boot=20.75 ms/cache, JIT=ZJIT)
 ```
 
 Skip the on-disk cache and build the lookup tables from scratch:
@@ -137,7 +137,7 @@ $ paicalc --no-cache 23456m234p678s11z
 Hand:    23456m234p678s11z (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=5, kokushi=11]
 Waits:   147m (3 kinds, 11 tiles)
-Time:    calc=243.0 µs (boot=724.05 ms/built, YJIT=on)
+Time:    calc=231.0 µs (boot=621.12 ms/built, JIT=ZJIT)
 
 $ paicalc --version
 paicalc 0.1.0

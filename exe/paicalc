@@ -6,5 +6,7 @@
 # gem's own lib/ once installed.
 require_relative "../lib/paicalc/cli"
 
-RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && RubyVM::YJIT.respond_to?(:enable)
+# Only one JIT can run at a time, so keep YJIT if the user already enabled it (e.g. RUBYOPT=--yjit).
+yjit_enabled = defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
+RubyVM::ZJIT.enable if defined?(RubyVM::ZJIT) && !yjit_enabled
 PaiCalc::CLI.run(ARGV)

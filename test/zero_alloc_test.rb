@@ -12,7 +12,7 @@ class ZeroAllocTest < Minitest::Test
   MEASURED_ITERATIONS = 500
 
   def assert_zero_allocations(label)
-    # Run the exact same loop body twice: pass 0 warms up YJIT/ICs on this callsite,
+    # Run the exact same loop body twice: pass 0 warms up the JIT/ICs on this callsite,
     # pass 1 measures heap allocations over MEASURED_ITERATIONS iterations.
     allocations_before = 0
     allocations_after = 0

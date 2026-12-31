@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run Minitest (with YJIT and warnings)
+      - name: Run Minitest (with ZJIT and warnings)
         run: bundle exec rake test
 
       - uses: rubygems/release-gem@v1

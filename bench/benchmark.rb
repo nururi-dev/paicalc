@@ -27,7 +27,7 @@ puts format("[Boot] LUT ready in %.3f s (%s, SUIT_LUT=%d, ZIHAI_LUT=%d Fixnums)"
 puts
 
 def measure(label, iterations)
-  # Pass 0 warms up YJIT on the exact same loop/yield callsite; Pass 1 measures.
+  # Pass 0 warms up the JIT on the exact same loop/yield callsite; Pass 1 measures.
   started_at = 0.0
   finished_at = 0.0
   allocations_before = 0

@@ -67,7 +67,7 @@ Naming/VariableNumber:
 Style/FormatStringToken:
   EnforcedStyle: unannotated
 
-# --- Zero-Allocation & YJIT-Specialization Hot-Path Allowances (lib/ only) ---
+# --- Zero-Allocation & JIT-Specialization Hot-Path Allowances (lib/ only) ---
 
 # Converting comparisons into Array literals (`[a, b].min`, `[a, b].include?(x)`)
 # allocates heap arrays and violates the zero-allocation constraint in lib/.
@@ -79,10 +79,9 @@ Style/MinMaxComparison:
   Exclude:
     - "lib/**/*"
 
-# Ruby 4.0 YJIT specializes `Integer#zero?` (~0.3 ns), `opt_gt` (`> 0`), `opt_lt` (`< 0`),
-# and `opt_and + opt_neq`, whereas `Integer#positive?` / `negative?` (~20x slower),
-# `Integer#anybits?` / `nobits?` (~8x slower), and `Comparable#between?` (~70x slower)
-# fall back to unspecialized method dispatch in inner loops.
+# On Ruby 4.1 + ZJIT, `x > 0`, `(x & mask) != 0`, and `x >= a && x <= b` take
+# about 0.2 to 0.3 ns in inner loops, whereas `Integer#positive?` / `negative?` (~4.5 ns),
+# `Integer#nobits?` (~2.5 ns), and `Comparable#between?` (~18 ns) are 10x to 60x slower.
 # Keep these cops enabled in test/ and bench/ for idiomatic readability,
 # while exempting lib/ hot paths.
 Style/NumericPredicate:
@@ -98,7 +97,7 @@ Style/ComparableBetween:
     - "lib/**/*"
 
 # Hot paths intentionally use `while`/`until` loops and unrolled Fixnum kernels
-# to guarantee 0 heap allocations and optimal YJIT register allocation.
+# to guarantee 0 heap allocations and optimal JIT register allocation.
 Metrics/AbcSize:
   Enabled: false
 

@@ -189,11 +189,13 @@ module PaiCalc
     def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     private_class_method :monotonic_now
 
-    def yjit_status
-      yjit_enabled = defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
-      yjit_enabled ? "on" : "off"
+    def active_jit
+      return "ZJIT" if defined?(RubyVM::ZJIT) && RubyVM::ZJIT.enabled?
+      return "YJIT" if defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?
+
+      "off"
     end
-    private_class_method :yjit_status
+    private_class_method :active_jit
 
     def format_duration(seconds)
       if seconds < MILLISECOND_THRESHOLD_SECONDS
@@ -222,7 +224,7 @@ module PaiCalc
       puts "Hand:    #{Hand.format(manzu:, pinzu:, souzu:, zihai:)} (#{hand_details})"
       puts "Shanten: #{shanten_text}"
       detail_lines.each { |line| puts line }
-      puts "Time:    calc=#{format_duration(calc_elapsed)} (boot=#{boot_label}, YJIT=#{yjit_status})"
+      puts "Time:    calc=#{format_duration(calc_elapsed)} (boot=#{boot_label}, JIT=#{active_jit})"
     end
     private_class_method :inspect_hand
 
