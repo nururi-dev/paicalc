@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `Waits.best_discards_mask`, `tenpai_discards_mask`, `effective_tiles_mask`, `waits_mask`, and `tenpai?` return the correct result for a closed agari hand without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
+
 ## [0.2.0] - 2027-01-01
 
 ### Changed
