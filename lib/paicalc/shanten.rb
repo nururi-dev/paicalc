@@ -49,7 +49,7 @@ module PaiCalc
     PAIRS_SHIFT = LUT::PAIRS_SHIFT
     KINDS_SHIFT = LUT::KINDS_SHIFT
     SUMMARY_MASK = LUT::SUMMARY_MASK
-    CONVOLVED_ENTRY_FLAG = LUT::KIND_UNIT
+    NON_EMPTY_ENTRY_BIT = LUT::KIND_UNIT
 
     BOTH_HALVES_MULTIPLIER = (1 << FIVE_LANES_BITS) + 1
     SHIFT1_KEEP_MASK = ((1 << NO_HEAD_MELDS_4_SHIFT) - 1) * BOTH_HALVES_MULTIPLIER
@@ -87,7 +87,7 @@ module PaiCalc
                      :NO_HEAD_MELDS_3_SHIFT, :NO_HEAD_MELDS_4_SHIFT,
                      :WITH_HEAD_MELDS_0_SHIFT, :WITH_HEAD_MELDS_1_SHIFT, :WITH_HEAD_MELDS_2_SHIFT,
                      :WITH_HEAD_MELDS_3_SHIFT, :WITH_HEAD_MELDS_4_SHIFT,
-                     :PAIRS_SHIFT, :KINDS_SHIFT, :SUMMARY_MASK, :CONVOLVED_ENTRY_FLAG,
+                     :PAIRS_SHIFT, :KINDS_SHIFT, :SUMMARY_MASK, :NON_EMPTY_ENTRY_BIT,
                      :BOTH_HALVES_MULTIPLIER, :SHIFT1_KEEP_MASK, :SHIFT2_KEEP_MASK, :SHIFT3_KEEP_MASK,
                      :FIVE_LANES_ONES_FROM_0, :FIVE_LANES_ONES_FROM_1, :FIVE_LANES_ONES_FROM_2,
                      :TEN_LANES_ONES_FROM_1, :TEN_LANES_ONES_FROM_2, :TEN_LANES_ONES_FROM_3,
@@ -202,13 +202,13 @@ module PaiCalc
     # --- Internal Zero-Allocation Combinators (shared with Waits) ---
 
     # Convolves two LUT entries where 0 represents an empty suit (identity element).
-    # Two entries that complete the hand convolve to all-zero lanes, so the flag above the lanes
+    # Two entries that complete the hand convolve to all-zero lanes, so the bit above the lanes
     # keeps that result distinct from an empty suit.
     def combine_entries(left_entry, right_entry, required_melds)
       return right_entry if left_entry.zero?
       return left_entry if right_entry.zero?
 
-      convolve_entries(left_entry, right_entry, required_melds) | CONVOLVED_ENTRY_FLAG
+      convolve_entries(left_entry, right_entry, required_melds) | NON_EMPTY_ENTRY_BIT
     end
 
     # Extracts the regular shanten directly from a single non-empty LUT entry.
