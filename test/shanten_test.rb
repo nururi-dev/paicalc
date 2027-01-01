@@ -55,6 +55,14 @@ class ShantenTest < Minitest::Test
     assert_equal 3, Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
   end
 
+  def test_complete_hand_with_one_extra_tile_is_agari_in_any_suit
+    %w[123456m123456s1p11z 123456m123456p1s11z 123456789m1p11122z].each do |text|
+      manzu, pinzu, souzu, zihai = Hand.parse(text)
+      assert_equal AGARI, Shanten.regular(manzu:, pinzu:, souzu:, zihai:), text
+      assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:), text
+    end
+  end
+
   def test_chiitoitsu_and_kokushi
     # Chiitoitsu agari
     manzu, pinzu, souzu, zihai = Hand.parse("1199m2288p3377s11z")
