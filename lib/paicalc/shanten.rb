@@ -202,13 +202,11 @@ module PaiCalc
     # --- Internal Zero-Allocation Combinators (shared with Waits) ---
 
     # Convolves two LUT entries where 0 represents an empty suit (identity element).
-    # Two entries that complete the hand convolve to all-zero lanes, so the bit above the lanes
-    # keeps that result distinct from an empty suit.
     def combine_entries(left_entry, right_entry, required_melds)
       return right_entry if left_entry.zero?
       return left_entry if right_entry.zero?
 
-      convolve_entries(left_entry, right_entry, required_melds) | NON_EMPTY_ENTRY_BIT
+      convolve_entries(left_entry, right_entry, required_melds)
     end
 
     # Extracts the regular shanten directly from a single non-empty LUT entry.
@@ -484,8 +482,9 @@ module PaiCalc
     private_class_method :min_missing_for_head_only
 
     # Convolves two packed LUT entries (each holding 0..4 melds with/without head) into a single
-    # packed 50-bit Fixnum entry using branchless 10-lane / 5-lane SWAR parallel min (zero allocations).
+    # packed Fixnum entry using branchless 10-lane / 5-lane SWAR parallel min (zero allocations).
     # Every valid lane sum is at most 14 (< 16), so the 5th guard bit never overflows.
+    # Entries that complete the hand leave every lane 0, which alone would read as an empty suit.
     def convolve_entries(left_entry, right_entry, required_melds)
       left_lanes = left_entry & TEN_LANES_MASK
       right_lanes = right_entry & TEN_LANES_MASK
@@ -504,7 +503,7 @@ module PaiCalc
         required_melds
       )
 
-      accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS)
+      accumulated_no_head | (accumulated_with_head << FIVE_LANES_BITS) | NON_EMPTY_ENTRY_BIT
     end
     private_class_method :convolve_entries
 
