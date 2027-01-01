@@ -140,7 +140,7 @@ Waits:   147m (3 kinds, 11 tiles)
 Time:    calc=231.0 µs (boot=621.12 ms/built, JIT=ZJIT)
 
 $ paicalc --version
-paicalc 0.1.0
+paicalc 0.2.0
 ```
 
 ### Ruby API

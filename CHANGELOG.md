@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Changed
 - The `paicalc` command enables ZJIT instead of YJIT, and its `Time:` line reports the active JIT as `JIT=ZJIT`, `JIT=YJIT`, or `JIT=off` instead of `YJIT=on` or `YJIT=off`.
 
@@ -20,5 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Meld-aware 4-tile exhaustion check in `PaiCalc::Waits` (`waits_mask`, `tenpai?`, `effective_tiles_mask`, `tenpai_discards_mask`, `best_discards_mask`, `acceptances`) and `PaiCalc::Furiten.can_ron?` while preserving empty-wall tenpai (karaten).
 - Portable CLI inspection wrapper (`paicalc`, including `--version`, `-o/--open-melds`, `-c/--closed-melds`, `--no-cache`).
 
-[Unreleased]: https://github.com/nururi-dev/paicalc/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nururi-dev/paicalc/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nururi-dev/paicalc/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nururi-dev/paicalc/releases/tag/v0.1.0
