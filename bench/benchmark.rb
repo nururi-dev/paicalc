@@ -21,9 +21,9 @@ boot_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 PaiCalc.boot!
 boot_finished_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 boot_source = PaiCalc::LUT.loaded_from_cache? ? "cache" : "built"
-puts format("[Boot] LUT ready in %.3f s (%s, SUIT_LUT=%d, ZIHAI_LUT=%d Fixnums)",
-            boot_finished_at - boot_started_at, boot_source,
-            PaiCalc::LUT.suit_lut.size, PaiCalc::LUT.zihai_lut.size)
+lut_bytes = PaiCalc::LUT.patterns.bytesize + (PaiCalc::LUT.tables.size * 8)
+puts format("[Boot] LUT ready in %.1f ms (%s, %.1f MB)",
+            (boot_finished_at - boot_started_at) * 1_000, boot_source, lut_bytes / 1_000_000.0)
 puts
 
 def measure(label, iterations)

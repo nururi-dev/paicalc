@@ -15,32 +15,32 @@ Pure Ruby also has practical benefits. Fast Mahjong engines are usually written 
 - **One process, one language**: A Rails game server or a Ruby bot calls `paicalc` with plain method calls. There is no FFI boundary, no IPC (Inter-Process Communication), and no serialization between your code and the engine.
 - **Installs wherever Ruby runs**: The gem needs no compiler toolchain and no prebuilt binary per platform, so a deploy cannot fail on a native-extension build.
 - **Readable and debuggable end to end**: Every line, including the lookup-table builder, is Ruby that you can read, step through with `debug`, and patch locally.
-- **ZJIT makes it fast enough**: The hot paths use only integer arithmetic and allocate nothing, a code shape that ZJIT compiles well. About 100 ns per shanten calculation is fast enough for real-time game servers and Monte Carlo search.
+- **ZJIT makes it fast enough**: The hot paths use only integer arithmetic and allocate nothing, a code shape that ZJIT compiles well. About 50 ns per shanten calculation is fast enough for real-time game servers and Monte Carlo search.
 
 ## Key Properties
 
 - **100% Pure Ruby & Zero Runtime Dependencies**: Uses only Ruby standard library (`digest`, `fileutils`).
 - **Strict Zero Heap Allocation**: After ZJIT warms up, calculations create no Ruby objects, so they leave no garbage for the GC (Garbage Collector) to collect. An AI search or a simulation can run millions of shanten or scoring calls without GC pauses, and per-request latency in a game server stays flat. The test suite and the benchmark check every hot path: `Hand` tile operations, `Shanten`, `Waits`, `Furiten`, and `Scoring`.
-- **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a lookup in precomputed per-suit LUTs (Lookup Tables), and bit-parallel integer arithmetic combines the suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.1 + ZJIT (arm64), from the [benchmark](#benchmark-ruby-410--zjit-arm64):
-  - Shanten: about 100 ns per hand (10 million ops/s)
-  - Waits: about 0.2 to 0.5 µs per hand
+- **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a short chain of lookups in precomputed LUTs (Lookup Tables), which hold the contribution of each suit and the result of merging suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.1 + ZJIT (arm64), from the [benchmark](#benchmark-ruby-410--zjit-arm64):
+  - Shanten: about 47 ns per hand (21 million ops/s)
+  - Waits: about 0.2 to 0.4 µs per hand
   - Furiten: about 18 ns per check
-  - Scoring: about 0.9 µs for a pinfu/tanyao hand, about 4.4 µs for a complex chinitsu hand
-- **Predictable Memory Footprint**: The lookup tables hold about 16 MB of integers per process. `PaiCalc.boot!` loads them in about 25 ms from a 16 MB on-disk cache, or builds them in about 0.6 s on the first run. Process RSS (Resident Set Size) grows by about 32 MB after a cached boot and by about 16 MB after an uncached build. Forked workers share the tables through Copy-on-Write.
+  - Scoring: about 0.8 µs for a pinfu/tanyao hand, about 4.4 µs for a complex chinitsu hand
+- **Predictable Memory Footprint**: The lookup tables take about 4.4 MB per process. `PaiCalc.boot!` loads them in about 1.4 ms from a 4.4 MB on-disk cache, or builds them in about 0.6 s on the first run. Process RSS (Resident Set Size) grows by about 7 MB after a cached boot. An uncached build also needs a 16 MB work buffer, and RSS grows by about 25 MB on macOS, where the allocator keeps the freed buffer for reuse. Forked workers share the tables through Copy-on-Write.
 - **Shanten to Points**: Covers shanten (regular, chiitoitsu, and kokushi), waits and effective tiles, furiten, and scoring with every yaku, fu, and yakuman.
 
 ## Benchmark (Ruby 4.1.0 + ZJIT, arm64)
 
 | Operation | Throughput | Latency | Heap Allocations |
 |---|---:|---:|---:|
-| `PaiCalc.boot!` (binary cache) | — | `22 ms` | startup only |
-| `Shanten.regular` (O(1) LUT) | `11,475,128 ops/s` | `87.1 ns/op` | `0` |
-| `Shanten.calculate` (O(1) LUT) | `10,055,304 ops/s` | `99.4 ns/op` | `0` |
-| `Waits.waits_mask` (4-suit tenpai) | `1,906,941 ops/s` | `524.4 ns/op` | `0` |
-| `Waits.waits_mask` (1-suit chuuren) | `5,894,489 ops/s` | `169.6 ns/op` | `0` |
-| `Furiten.furiten?` (bitwise O(1)) | `55,741,360 ops/s` | `17.9 ns/op` | `0` |
-| `Scoring.evaluate` (Pinfu / Tanyao) | `1,164,687 ops/s` | `858.6 ns/op` | `0` |
-| `Scoring.evaluate` (Complex Chinitsu) | `225,810 ops/s` | `4.43 µs/op` | `0` |
+| `PaiCalc.boot!` (binary cache) | — | `1.4 ms` | startup only |
+| `Shanten.regular` (O(1) LUT) | `29,873,040 ops/s` | `33.5 ns/op` | `0` |
+| `Shanten.calculate` (O(1) LUT) | `21,445,421 ops/s` | `46.6 ns/op` | `0` |
+| `Waits.waits_mask` (4-suit tenpai) | `2,421,894 ops/s` | `412.9 ns/op` | `0` |
+| `Waits.waits_mask` (1-suit chuuren) | `5,815,644 ops/s` | `171.9 ns/op` | `0` |
+| `Furiten.furiten?` (bitwise O(1)) | `56,274,620 ops/s` | `17.8 ns/op` | `0` |
+| `Scoring.evaluate` (Pinfu / Tanyao) | `1,198,265 ops/s` | `834.5 ns/op` | `0` |
+| `Scoring.evaluate` (Complex Chinitsu) | `225,887 ops/s` | `4.43 µs/op` | `0` |
 
 Run locally via:
 
@@ -79,7 +79,7 @@ $ paicalc 1112345678999m
 Hand:    1112345678999m (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=4, kokushi=10]
 Waits:   123456789m (9 kinds, 23 tiles)
-Time:    calc=386.0 µs (boot=23.23 ms/cache, JIT=ZJIT)
+Time:    calc=198.0 µs (boot=1.30 ms/cache, JIT=ZJIT)
 ```
 
 Iishanten (1 away from tenpai):
@@ -89,7 +89,7 @@ $ paicalc 23456m24p678s115z
 Hand:    23456m24p678s115z (13 tiles)
 Shanten: 1 [regular=1, chiitoitsu=5, kokushi=10]
 Effective tiles: 147m3p (4 kinds, 15 tiles)
-Time:    calc=429.0 µs (boot=20.37 ms/cache, JIT=ZJIT)
+Time:    calc=162.0 µs (boot=1.35 ms/cache, JIT=ZJIT)
 ```
 
 Ryanshanten (2 away from tenpai):
@@ -99,7 +99,7 @@ $ paicalc 2356m2468p678s11z
 Hand:    2356m2468p678s11z (13 tiles)
 Shanten: 2 [regular=2, chiitoitsu=5, kokushi=11]
 Effective tiles: 147m357p (6 kinds, 24 tiles)
-Time:    calc=408.0 µs (boot=20.52 ms/cache, JIT=ZJIT)
+Time:    calc=163.0 µs (boot=1.34 ms/cache, JIT=ZJIT)
 ```
 
 A 14-tile hand lists the best discards, ranked by how many tiles each discard accepts:
@@ -117,7 +117,7 @@ Best discards:
   打 6s  -> 15 tiles (5p1459s)
   打 2s  -> 14 tiles (1m8p378s)
   打 8s  -> 14 tiles (1m8p237s)
-Time:    calc=1.69 ms (boot=21.42 ms/cache, JIT=ZJIT)
+Time:    calc=1.23 ms (boot=1.30 ms/cache, JIT=ZJIT)
 ```
 
 Open melds (`-o`, here including an open quad) and closed melds (`-c`):
@@ -127,7 +127,7 @@ $ paicalc -o 123p,3333s -c 4444m 1113z
 Hand:    1113z (4 tiles, open_melds=123p,3333s, closed_melds=4444m)
 Shanten: Tenpai (0)
 Waits:   3z (1 kind, 3 tiles)
-Time:    calc=1.29 ms (boot=20.75 ms/cache, JIT=ZJIT)
+Time:    calc=1.09 ms (boot=1.36 ms/cache, JIT=ZJIT)
 ```
 
 Skip the on-disk cache and build the lookup tables from scratch:
@@ -137,7 +137,7 @@ $ paicalc --no-cache 23456m234p678s11z
 Hand:    23456m234p678s11z (13 tiles)
 Shanten: Tenpai (0) [regular=0, chiitoitsu=5, kokushi=11]
 Waits:   147m (3 kinds, 11 tiles)
-Time:    calc=231.0 µs (boot=621.12 ms/built, JIT=ZJIT)
+Time:    calc=163.0 µs (boot=618.51 ms/built, JIT=ZJIT)
 
 $ paicalc --version
 paicalc 0.2.0
@@ -207,8 +207,8 @@ end
 
 ## LUT Binary Cache & API Notes
 
-- **Binary cache**: `PaiCalc.boot!` caches the precomputed LUTs to `~/.cache/paicalc/lut_<digest>.bin` (respecting `XDG_CACHE_HOME` and `PAICALC_CACHE_DIR`). Disable via `PaiCalc.boot!(cache: false)` or `PAICALC_NO_CACHE=1`. Read-only or unwritable filesystems fall back silently to in-memory construction. The digest covers the gem version and the LUT source files, so each gem version uses its own ~16 MB file. When `PaiCalc.boot!` writes a new cache file, it removes the other cache files in the directory (`lut_<digest>.bin` and leftover temp files), so only the current version's file remains. Switching between installed versions therefore rebuilds the cache once per switch. Deleting the cache directory is also safe at any time; the next `PaiCalc.boot!` rebuilds the cache.
-- **Multi-process & multi-thread servers**: Call `PaiCalc.boot!` once at process boot (for example, in a Rails initializer before Puma `preload_app!` forks) so workers share the ~16 MB frozen LUTs via Copy-on-Write. On-demand lazy initialization is also thread-safe.
+- **Binary cache**: `PaiCalc.boot!` caches the precomputed LUTs to `~/.cache/paicalc/lut_<digest>.bin` (respecting `XDG_CACHE_HOME` and `PAICALC_CACHE_DIR`). Disable via `PaiCalc.boot!(cache: false)` or `PAICALC_NO_CACHE=1`. Read-only or unwritable filesystems fall back silently to in-memory construction. The digest covers the gem version and the LUT source files, so each gem version uses its own ~4.4 MB file. When `PaiCalc.boot!` writes a new cache file, it removes the other cache files in the directory (`lut_<digest>.bin` and leftover temp files), so only the current version's file remains. Switching between installed versions therefore rebuilds the cache once per switch. Deleting the cache directory is also safe at any time; the next `PaiCalc.boot!` rebuilds the cache.
+- **Multi-process & multi-thread servers**: Call `PaiCalc.boot!` once at process boot (for example, in a Rails initializer before Puma `preload_app!` forks) so workers share the ~4.4 MB frozen LUTs via Copy-on-Write. On-demand lazy initialization is also thread-safe.
 - **Bit layout stability**: Always construct and inspect packed contexts/scores via `Scoring.pack_context` and the unpacker methods (`Scoring.han`, `Scoring.fu`, `Scoring.dealer_pay`, `Scoring.non_dealer_pay`, `Scoring.total_points`, `Scoring.yakuman_count`) rather than relying on internal bit-shift constants.
 
 ## Acknowledgments & References
@@ -216,7 +216,7 @@ end
 `paicalc` is an independent, from-scratch Pure Ruby implementation without porting or copying external source code. However, its mathematical formulation—exact minimum-missing-tile dynamic programming that handles 4-of-a-kind and isolated-tile corner cases, precomputed suit lookup tables, and min-plus convolution—owes much to the foundational research and public writings of the Japanese Mahjong algorithm community:
 
 - **tomohxx** ([tomohxx/shanten-number](https://github.com/tomohxx/shanten-number)) — Rigorous replacement-distance formulation of shanten calculation and precomputed DP (Dynamic Programming) table techniques addressing 4-of-a-kind and isolated-tile edge cases.
-- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and SIMD (Single Instruction, Multiple Data) and bit-level optimization, which also inspired adapting branchless SWAR (SIMD Within A Register) convolution and partial-convolution reuse for Pure Ruby / YJIT.
+- **Cryolite** ([2025年11月時点における世界最高速の向聴数計算アルゴリズムを開発・実装してしまった件について](https://qiita.com/Cryolite/items/2650ce76ffac925d7876) / [Cryolite/nyanten](https://github.com/Cryolite/nyanten)) — State-of-the-art research and detailed exposition on ultra-fast exact shanten calculation with DP, lookup tables, and SIMD (Single Instruction, Multiple Data) and bit-level optimization, which inspired the pattern classes and the precomputed merge table in `PaiCalc::LUT`, and the reuse of partial merges in `PaiCalc::Waits`.
 - **あら (ara)** (*あらの（一人）麻雀研究所* / *麻雀C言語プログラム集*) — Pioneering long-standing work popularizing suit lookup tables and Mahjong hand calculation algorithms in the Japanese developer community.
 - **zurukumo** ([ネット上の向聴数計算アルゴリズムの知見に勝手に補足する](https://zenn.dev/zurukumo/articles/3439454bad1f0a)) — Clear synthesis of shanten algorithm literature and accelerated lookup-table construction techniques.
 

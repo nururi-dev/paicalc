@@ -4,9 +4,9 @@ module PaiCalc
   # Zero-allocation Waiting Tiles (待ち牌) & Effective Tiles (有効牌) explorer.
   # All tile sets are returned as 34-bit Fixnum bitmasks (bit t == 1 <=> tile t is in set).
   #
-  # Uses 3-suit partial convolutions (at most 6 convolutions per scan instead of 68),
-  # pre-reversed 50-bit SWAR threshold checks, and O(1) incremental Chiitoitsu/Kokushi
-  # pruning so every query stays 100% Pure Ruby and strictly 0 heap allocations.
+  # Merges the three unchanged suits once per suit, so each candidate tile costs one pattern lookup
+  # and one merge lookup. Chiitoitsu and Kokushi are updated incrementally from the tile summary.
+  # Every query stays 100% Pure Ruby and strictly 0 heap allocations.
   #
   # The `melds` parameter accepts either:
   #   - a 56-bit packed `melds` Fixnum built with `Hand.add_meld` (recommended), or
@@ -23,12 +23,7 @@ module PaiCalc
     MAX_MELDS = Hand::MAX_MELDS
     TILES_PER_MELD = Hand::TILES_PER_MELD
     HEAD_TILES = Hand::HEAD_TILES
-    EMPTY_HEAD_MISSING = Shanten::EMPTY_HEAD_MISSING
     CHIITOITSU_TARGET_PAIRS = Shanten::CHIITOITSU_TARGET_PAIRS
-    CHIITOITSU_KINDS_MASK = Shanten::CHIITOITSU_KINDS_MASK
-    CHIITOITSU_PAIRS_SHIFT = Shanten::CHIITOITSU_PAIRS_SHIFT
-    KOKUSHI_KINDS_MASK = Shanten::KOKUSHI_KINDS_MASK
-    KOKUSHI_PAIRS_SHIFT = Shanten::KOKUSHI_PAIRS_SHIFT
     INACTIVE_SHANTEN = 99
     SCAN_MODE_WAITS = :waits
     SCAN_MODE_EFFECTIVE_TILES = :effective_tiles
@@ -40,8 +35,8 @@ module PaiCalc
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
     MAX_COPIES = Hand::MAX_TILE_COPIES
-    LOW_TERMINAL_SHIFT = Shanten::LOW_TERMINAL_SHIFT
-    HIGH_TERMINAL_SHIFT = Shanten::HIGH_TERMINAL_SHIFT
+    LOW_TERMINAL_SHIFT = COUNT_SHIFT_BASE
+    HIGH_TERMINAL_SHIFT = COUNT_SHIFT_BASE + (Tile::TERMINAL_HIGH_RANK * COUNT_BITS)
 
     SUIT_RANK_COUNT = Tile::SUIT_RANK_COUNT
     ZIHAI_RANK_COUNT = Tile::ZIHAI_RANK_COUNT
@@ -51,47 +46,19 @@ module PaiCalc
     ZIHAI_OFFSET = Tile::ZIHAI_OFFSET
     TERMINAL_HIGH_RANK = Tile::TERMINAL_HIGH_RANK
 
-    LANE_BITS = LUT::LANE_BITS
-    LANE_VALUE_BITS = LUT::LANE_VALUE_BITS
-    LANE_MASK = LUT::LANE_MASK
-    FIVE_LANES_BITS = LUT::HEAD_LANE_OFFSET * LANE_BITS
-    TEN_LANES_MASK = (1 << (LUT::LANE_COUNT * LANE_BITS)) - 1
-    WITH_HEAD_MELDS_0_SHIFT = LUT::WITH_HEAD_MELDS_0_SHIFT
-
-    BOTH_HALVES_MULTIPLIER = (1 << FIVE_LANES_BITS) + 1
-    ACTIVE_MASK_BY_MELDS = [
-      0,
-      ((1 << (2 * LANE_BITS)) - 1) * BOTH_HALVES_MULTIPLIER,
-      ((1 << (3 * LANE_BITS)) - 1) * BOTH_HALVES_MULTIPLIER,
-      ((1 << (4 * LANE_BITS)) - 1) * BOTH_HALVES_MULTIPLIER,
-      TEN_LANES_MASK
-    ].freeze
-    ACTIVE_ONES_BY_MELDS = [
-      0,
-      (1 | (1 << LANE_BITS)) * BOTH_HALVES_MULTIPLIER,
-      (1 | (1 << LANE_BITS) | (1 << (2 * LANE_BITS))) * BOTH_HALVES_MULTIPLIER,
-      (1 | (1 << LANE_BITS) | (1 << (2 * LANE_BITS)) | (1 << (3 * LANE_BITS))) * BOTH_HALVES_MULTIPLIER,
-      LUT::ALL_LANES_ONE
-    ].freeze
-    ACTIVE_GUARD_BY_MELDS = ACTIVE_ONES_BY_MELDS.map { |ones| ones << LANE_VALUE_BITS }.freeze
-
     # SWAR bitmasks for 48-bit parallel popcount (covers all 34 tile bits)
     POPCOUNT_MASK_1 = 0x555555555555 # alternating 1-bit groups (0101...)
     POPCOUNT_MASK_2 = 0x333333333333 # alternating 2-bit groups (0011...)
     POPCOUNT_MASK_4 = 0x0F0F0F0F0F0F # alternating 4-bit groups (00001111...)
     POPCOUNT_RESULT_MASK = 0x7F      # max 34 <= 127
 
-    private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :EMPTY_HEAD_MISSING,
-                     :CHIITOITSU_TARGET_PAIRS, :CHIITOITSU_KINDS_MASK, :CHIITOITSU_PAIRS_SHIFT,
-                     :KOKUSHI_KINDS_MASK, :KOKUSHI_PAIRS_SHIFT, :INACTIVE_SHANTEN,
+    private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES,
+                     :CHIITOITSU_TARGET_PAIRS, :INACTIVE_SHANTEN,
                      :SCAN_MODE_WAITS, :SCAN_MODE_EFFECTIVE_TILES, :SCAN_MODE_DISCARD,
                      :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :MAX_COPIES,
                      :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :SUIT_RANK_COUNT, :ZIHAI_RANK_COUNT,
                      :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :ZIHAI_OFFSET, :TERMINAL_HIGH_RANK,
-                     :LANE_BITS, :LANE_VALUE_BITS, :LANE_MASK, :FIVE_LANES_BITS, :TEN_LANES_MASK,
-                     :WITH_HEAD_MELDS_0_SHIFT,
-                     :BOTH_HALVES_MULTIPLIER, :ACTIVE_MASK_BY_MELDS, :ACTIVE_ONES_BY_MELDS, :ACTIVE_GUARD_BY_MELDS,
                      :POPCOUNT_MASK_1, :POPCOUNT_MASK_2, :POPCOUNT_MASK_4, :POPCOUNT_RESULT_MASK
 
     module_function
@@ -204,7 +171,7 @@ module PaiCalc
       bits & POPCOUNT_RESULT_MASK
     end
 
-    # --- Private Bitwise & Partial-Convolution Scanners ---
+    # --- Private Bitwise & Partial-Merge Scanners ---
 
     def resolve_meld_count(melds)
       return melds if melds <= MAX_MELDS
@@ -266,28 +233,22 @@ module PaiCalc
     private_class_method :tile_exhausted_by_self?
 
     # Shared engine for waits_mask (SCAN_MODE_WAITS), effective_tiles_mask (SCAN_MODE_EFFECTIVE_TILES), and
-    # discard queries (SCAN_MODE_DISCARD). Precomputes LUT entries, 3-suit partial convolutions,
-    # and base shanten once, then scans all 34 tiles via reversed-lane SWAR threshold checks
-    # plus O(1) incremental chiitoitsu/kokushi.
+    # discard queries (SCAN_MODE_DISCARD). Looks up the pattern classes, the partial merges, and the base
+    # shanten once, then scans all 34 tiles with one merge lookup each plus O(1) incremental chiitoitsu/kokushi.
     def scan_tiles(m, p, s, z, meld_count, packed_melds, scan_mode, target_shanten)
-      suit_lut = LUT.suit_lut
-      zihai_lut = LUT.zihai_lut
+      patterns = LUT.patterns
+      tables = LUT.tables
       required_melds = MAX_MELDS - meld_count
 
-      manzu_entry = m.zero? ? 0 : suit_lut[m & INDEX_MASK]
-      pinzu_entry = p.zero? ? 0 : suit_lut[p & INDEX_MASK]
-      souzu_entry = s.zero? ? 0 : suit_lut[s & INDEX_MASK]
-      zihai_entry = z.zero? ? 0 : zihai_lut[z & INDEX_MASK]
+      manzu_class = patterns.getbyte((m & INDEX_MASK) << 1)
+      pinzu_class = patterns.getbyte((p & INDEX_MASK) << 1)
+      souzu_class = patterns.getbyte((s & INDEX_MASK) << 1)
+      zihai_class = patterns.getbyte(LUT::ZIHAI_PATTERNS_OFFSET + ((z & INDEX_MASK) << 1))
 
-      pinzu_zihai = 0
-      without_manzu = 0
-      if required_melds.zero?
-        base_regular = Shanten.regular_from_entries(manzu_entry, pinzu_entry, souzu_entry, zihai_entry, 0)
-      else
-        pinzu_zihai = Shanten.combine_entries(pinzu_entry, zihai_entry, required_melds)
-        without_manzu = Shanten.combine_entries(pinzu_zihai, souzu_entry, required_melds)
-        base_regular = regular_shanten_with_three(without_manzu, manzu_entry, required_melds)
-      end
+      pinzu_zihai_row = tables[LUT::FIRST_ROW + (pinzu_class << LUT::CLASS_BITS) + zihai_class] >> LUT::ROW_SHIFT
+      without_manzu_row = tables[pinzu_zihai_row + souzu_class] >> LUT::ROW_SHIFT
+      merged = tables[without_manzu_row + manzu_class]
+      base_regular = ((merged >> (required_melds * LUT::LANE_BITS)) & LUT::LANE_MASK) - 1
 
       current_shanten = base_regular
       base_chiitoitsu = INACTIVE_SHANTEN
@@ -296,16 +257,13 @@ module PaiCalc
       kokushi_pairs = 0
 
       if meld_count.zero?
-        chiitoitsu_packed = Shanten.chiitoitsu_counts(manzu_entry, pinzu_entry, souzu_entry, zihai_entry)
-        base_kinds = chiitoitsu_packed & CHIITOITSU_KINDS_MASK
-        base_pairs = chiitoitsu_packed >> CHIITOITSU_PAIRS_SHIFT
-        base_chiitoitsu = Shanten.chiitoitsu_shanten_from_counts(base_pairs, base_kinds)
+        summary = Shanten.tile_summary(m, p, s, z)
+        base_kinds = summary & LUT::KINDS_MASK
+        base_chiitoitsu = Shanten.chiitoitsu_from_summary(summary)
         current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
 
-        kokushi_packed = Shanten.kokushi_counts(m, p, s, zihai_entry)
-        kokushi_kinds = kokushi_packed & KOKUSHI_KINDS_MASK
-        kokushi_pairs = kokushi_packed >> KOKUSHI_PAIRS_SHIFT
-        base_kokushi = Shanten.kokushi_shanten_from_counts(kokushi_kinds, kokushi_pairs)
+        kokushi_pairs = summary >> LUT::ORPHAN_PAIRS_SHIFT
+        base_kokushi = Shanten.kokushi_from_summary(summary)
         current_shanten = base_kokushi if base_kokushi < current_shanten
       end
 
@@ -322,17 +280,10 @@ module PaiCalc
         target_missing = target_shanten + 1
         mask = 0
         if base_regular <= target_shanten
-          mask |=
-            if required_melds.zero?
-              head_only_tiles_mask(
-                m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry, target_missing, 0, SCAN_MODE_DISCARD
-              )
-            else
-              regular_tiles_mask(
-                m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry,
-                pinzu_zihai, without_manzu, required_melds, target_missing, 0, SCAN_MODE_DISCARD
-              )
-            end
+          mask |= regular_tiles_mask(
+            m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
+            pinzu_zihai_row, without_manzu_row, required_melds, target_missing, 0, SCAN_MODE_DISCARD
+          )
         end
 
         if base_chiitoitsu <= target_shanten
@@ -353,18 +304,10 @@ module PaiCalc
       mask = 0
 
       if base_regular == current_shanten
-        mask |=
-          if required_melds.zero?
-            head_only_tiles_mask(
-              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry,
-              target_missing, exhausted_mask, scan_mode
-            )
-          else
-            regular_tiles_mask(
-              m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry,
-              pinzu_zihai, without_manzu, required_melds, target_missing, exhausted_mask, scan_mode
-            )
-          end
+        mask |= regular_tiles_mask(
+          m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
+          pinzu_zihai_row, without_manzu_row, required_melds, target_missing, exhausted_mask, scan_mode
+        )
       end
 
       mask |= chiitoitsu_add_mask(m, p, s, z, base_kinds) if base_chiitoitsu == current_shanten
@@ -374,161 +317,63 @@ module PaiCalc
     end
     private_class_method :scan_tiles
 
-    def regular_shanten_with_three(three_suits_entry, fourth_entry, required_melds)
-      if three_suits_entry.zero?
-        return (required_melds * TILES_PER_MELD) + EMPTY_HEAD_MISSING - 1 if fourth_entry.zero?
-
-        Shanten.single_suit_shanten(fourth_entry, required_melds)
-      elsif fourth_entry.zero?
-        Shanten.single_suit_shanten(three_suits_entry, required_melds)
-      else
-        Shanten.min_missing_for_final_entry(three_suits_entry, fourth_entry, required_melds) - 1
-      end
-    end
-    private_class_method :regular_shanten_with_three
-
-    def regular_tiles_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry,
-                           pinzu_zihai, without_manzu, required_melds, target_missing, exhausted_mask, scan_mode)
+    def regular_tiles_mask(m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
+                           pinzu_zihai_row, without_manzu_row, required_melds, target_missing,
+                           exhausted_mask, scan_mode)
+      tables = LUT.tables
+      lane_shift = required_melds * LUT::LANE_BITS
+      lane_mask = LUT::LANE_MASK << lane_shift
+      most_missing = target_missing << lane_shift
       discard_mode = (scan_mode == SCAN_MODE_DISCARD)
       skip_empty_suit = discard_mode || target_missing.zero?
       mask = 0
 
       unless skip_empty_suit && m.zero?
-        mask |=
-          if discard_mode
-            scan_suit_regular_discard(m, MANZU_OFFSET, without_manzu, required_melds, target_missing)
-          else
-            scan_suit_regular_add(m, MANZU_OFFSET, without_manzu, required_melds, target_missing, exhausted_mask)
-          end
+        mask |= scan_suit(m, MANZU_OFFSET, without_manzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
       end
 
       scan_pinzu = !(skip_empty_suit && p.zero?)
       scan_zihai = !(skip_empty_suit && z.zero?)
       if scan_pinzu || scan_zihai
-        manzu_souzu = Shanten.combine_entries(manzu_entry, souzu_entry, required_melds)
+        manzu_souzu_row = tables[LUT::FIRST_ROW + (manzu_class << LUT::CLASS_BITS) + souzu_class] >> LUT::ROW_SHIFT
         if scan_pinzu
-          without_pinzu = Shanten.combine_entries(manzu_souzu, zihai_entry, required_melds)
-          mask |=
-            if discard_mode
-              scan_suit_regular_discard(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing)
-            else
-              scan_suit_regular_add(p, PINZU_OFFSET, without_pinzu, required_melds, target_missing, exhausted_mask)
-            end
+          without_pinzu_row = tables[manzu_souzu_row + zihai_class] >> LUT::ROW_SHIFT
+          mask |= scan_suit(p, PINZU_OFFSET, without_pinzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
         end
         if scan_zihai
-          without_zihai = Shanten.combine_entries(manzu_souzu, pinzu_entry, required_melds)
-          mask |=
-            if discard_mode
-              scan_suit_regular_discard(z, ZIHAI_OFFSET, without_zihai, required_melds, target_missing)
-            else
-              scan_suit_regular_add(z, ZIHAI_OFFSET, without_zihai, required_melds, target_missing, exhausted_mask)
-            end
+          without_zihai_row = tables[manzu_souzu_row + pinzu_class] >> LUT::ROW_SHIFT
+          mask |= scan_suit(z, ZIHAI_OFFSET, without_zihai_row, lane_mask, most_missing, exhausted_mask, discard_mode)
         end
       end
 
       unless skip_empty_suit && s.zero?
-        without_souzu = Shanten.combine_entries(pinzu_zihai, manzu_entry, required_melds)
-        mask |=
-          if discard_mode
-            scan_suit_regular_discard(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing)
-          else
-            scan_suit_regular_add(s, SOUZU_OFFSET, without_souzu, required_melds, target_missing, exhausted_mask)
-          end
+        without_souzu_row = tables[pinzu_zihai_row + manzu_class] >> LUT::ROW_SHIFT
+        mask |= scan_suit(s, SOUZU_OFFSET, without_souzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
       end
 
       mask
     end
     private_class_method :regular_tiles_mask
 
-    def scan_suit_regular_add(suit_value, suit_offset, without_suit, required_melds, target_missing, exhausted_mask)
-      zihai_suit = (suit_offset == ZIHAI_OFFSET)
-      rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
-      lut = zihai_suit ? LUT.zihai_lut : LUT.suit_lut
-
-      if without_suit.zero?
-        with_head_shift = WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS)
-        mask = 0
-        rank = 0
-        while rank < rank_count
-          shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-          tile_bit = 1 << (suit_offset + rank)
-          copies = (suit_value >> shift) & COUNT_MASK
-          if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
-            entry = lut[(suit_value + TILE_DELTA[rank]) & INDEX_MASK]
-            mask |= tile_bit if ((entry >> with_head_shift) & LANE_MASK) <= target_missing
-          end
-          rank += 1
-        end
-        return mask
-      end
-
-      reversed_without = Shanten.reverse_lanes_for_melds(without_suit, required_melds)
-      active_mask = ACTIVE_MASK_BY_MELDS[required_melds]
-      active_guard = ACTIVE_GUARD_BY_MELDS[required_melds]
-      threshold = (target_missing + 1) * ACTIVE_ONES_BY_MELDS[required_melds]
-
-      mask = 0
-      rank = 0
-      while rank < rank_count
-        shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        tile_bit = 1 << (suit_offset + rank)
-        copies = (suit_value >> shift) & COUNT_MASK
-        if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
-          entry = lut[(suit_value + TILE_DELTA[rank]) & INDEX_MASK]
-          sums = reversed_without + (entry & active_mask)
-          remaining_guards = ((sums | active_guard) - threshold) & active_guard
-          mask |= tile_bit if remaining_guards != active_guard
-        end
-        rank += 1
-      end
-      mask
-    end
-    private_class_method :scan_suit_regular_add
-
-    def head_only_tiles_mask(m, p, s, z, manzu_entry, pinzu_entry, souzu_entry, zihai_entry,
-                             target_missing, exhausted_mask, scan_mode)
-      discard_mode = (scan_mode == SCAN_MODE_DISCARD)
-      skip_empty_suit = discard_mode || target_missing.zero?
-      manzu_head_missing = head_missing_for_entry(manzu_entry)
-      pinzu_head_missing = head_missing_for_entry(pinzu_entry)
-      souzu_head_missing = head_missing_for_entry(souzu_entry)
-      zihai_head_missing = head_missing_for_entry(zihai_entry)
-
-      mask = 0
-      unless skip_empty_suit && m.zero?
-        other_min = min_three(pinzu_head_missing, souzu_head_missing, zihai_head_missing)
-        mask |= scan_suit_head_only(m, MANZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
-      end
-      unless skip_empty_suit && p.zero?
-        other_min = min_three(manzu_head_missing, souzu_head_missing, zihai_head_missing)
-        mask |= scan_suit_head_only(p, PINZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
-      end
-      unless skip_empty_suit && s.zero?
-        other_min = min_three(manzu_head_missing, pinzu_head_missing, zihai_head_missing)
-        mask |= scan_suit_head_only(s, SOUZU_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
-      end
-      unless skip_empty_suit && z.zero?
-        other_min = min_three(manzu_head_missing, pinzu_head_missing, souzu_head_missing)
-        mask |= scan_suit_head_only(z, ZIHAI_OFFSET, other_min, target_missing, exhausted_mask, discard_mode)
-      end
-      mask
-    end
-    private_class_method :head_only_tiles_mask
-
-    def scan_suit_head_only(suit_value, suit_offset, other_min, target_missing, exhausted_mask, discard_mode)
+    # Tiles of one suit that reach the target when drawn into (or discarded from) the suit.
+    #
+    # without_suit_row: LUT row of the other three suits merged.
+    # lane_mask, most_missing: the lane for the required melds, and the target in the same bit position.
+    def scan_suit(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask, discard_mode)
       if discard_mode
-        scan_suit_head_only_discard(suit_value, suit_offset, other_min, target_missing)
+        scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
       else
-        scan_suit_head_only_add(suit_value, suit_offset, other_min, target_missing, exhausted_mask)
+        scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
       end
     end
-    private_class_method :scan_suit_head_only
+    private_class_method :scan_suit
 
-    def scan_suit_head_only_add(suit_value, suit_offset, other_min, target_missing, exhausted_mask)
+    def scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
+      patterns = LUT.patterns
+      tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
       rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
-      lut = zihai_suit ? LUT.zihai_lut : LUT.suit_lut
-      always_satisfied = (other_min <= target_missing)
+      patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
 
       mask = 0
       rank = 0
@@ -537,18 +382,14 @@ module PaiCalc
         tile_bit = 1 << (suit_offset + rank)
         copies = (suit_value >> shift) & COUNT_MASK
         if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
-          if always_satisfied
-            mask |= tile_bit
-          else
-            entry = lut[(suit_value + TILE_DELTA[rank]) & INDEX_MASK]
-            mask |= tile_bit if ((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) <= target_missing
-          end
+          drawn_class = patterns.getbyte(patterns_offset + (((suit_value + TILE_DELTA[rank]) & INDEX_MASK) << 1))
+          mask |= tile_bit if (tables[without_suit_row + drawn_class] & lane_mask) <= most_missing
         end
         rank += 1
       end
       mask
     end
-    private_class_method :scan_suit_head_only_add
+    private_class_method :scan_suit_draws
 
     # Any tile with count == 1 adds a pair; when kinds < 7, any tile with count == 0 reduces missing kinds.
     def chiitoitsu_add_mask(m, p, s, z, base_kinds)
@@ -692,70 +533,26 @@ module PaiCalc
     end
     private_class_method :discards_exact_fallback
 
-    def scan_suit_regular_discard(suit_value, suit_offset, without_suit, required_melds, target_missing)
+    def scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
+      patterns = LUT.patterns
+      tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
       rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
-      lut = zihai_suit ? LUT.zihai_lut : LUT.suit_lut
-
-      if without_suit.zero?
-        with_head_shift = WITH_HEAD_MELDS_0_SHIFT + (required_melds * LANE_BITS)
-        mask = 0
-        rank = 0
-        while rank < rank_count
-          shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-          if ((suit_value >> shift) & COUNT_MASK) != 0
-            entry = lut[(suit_value - TILE_DELTA[rank]) & INDEX_MASK]
-            mask |= (1 << (suit_offset + rank)) if ((entry >> with_head_shift) & LANE_MASK) <= target_missing
-          end
-          rank += 1
-        end
-        return mask
-      end
-
-      reversed_without = Shanten.reverse_lanes_for_melds(without_suit, required_melds)
-      active_mask = ACTIVE_MASK_BY_MELDS[required_melds]
-      active_guard = ACTIVE_GUARD_BY_MELDS[required_melds]
-      threshold = (target_missing + 1) * ACTIVE_ONES_BY_MELDS[required_melds]
+      patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
 
       mask = 0
       rank = 0
       while rank < rank_count
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         if ((suit_value >> shift) & COUNT_MASK) != 0
-          entry = lut[(suit_value - TILE_DELTA[rank]) & INDEX_MASK]
-          sums = reversed_without + (entry & active_mask)
-          remaining_guards = ((sums | active_guard) - threshold) & active_guard
-          mask |= (1 << (suit_offset + rank)) if remaining_guards != active_guard
+          left_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
+          mask |= (1 << (suit_offset + rank)) if (tables[without_suit_row + left_class] & lane_mask) <= most_missing
         end
         rank += 1
       end
       mask
     end
-    private_class_method :scan_suit_regular_discard
-
-    def scan_suit_head_only_discard(suit_value, suit_offset, other_min, target_missing)
-      zihai_suit = (suit_offset == ZIHAI_OFFSET)
-      rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
-      lut = zihai_suit ? LUT.zihai_lut : LUT.suit_lut
-      always_satisfied = (other_min <= target_missing)
-
-      mask = 0
-      rank = 0
-      while rank < rank_count
-        shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        if ((suit_value >> shift) & COUNT_MASK) != 0
-          if always_satisfied
-            mask |= (1 << (suit_offset + rank))
-          else
-            entry = lut[(suit_value - TILE_DELTA[rank]) & INDEX_MASK]
-            mask |= (1 << (suit_offset + rank)) if ((entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK) <= target_missing
-          end
-        end
-        rank += 1
-      end
-      mask
-    end
-    private_class_method :scan_suit_head_only_discard
+    private_class_method :scan_suit_discards
 
     def chiitoitsu_discard_mask(m, p, s, z, base_kinds, slack)
       single_costs_one = (base_kinds <= CHIITOITSU_TARGET_PAIRS)
@@ -834,20 +631,5 @@ module PaiCalc
       !pair_costs_one
     end
     private_class_method :acceptable_kokushi_discard?
-
-    # --- Summary & Scalar Helpers ---
-
-    def head_missing_for_entry(entry)
-      return EMPTY_HEAD_MISSING if entry.zero?
-
-      (entry >> WITH_HEAD_MELDS_0_SHIFT) & LANE_MASK
-    end
-    private_class_method :head_missing_for_entry
-
-    def min_three(first, second, third)
-      best = (first < second) ? first : second
-      (third < best) ? third : best
-    end
-    private_class_method :min_three
   end
 end
