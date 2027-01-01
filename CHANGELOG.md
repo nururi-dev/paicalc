@@ -6,8 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Fixed
-- `Waits.best_discards_mask`, `tenpai_discards_mask`, `effective_tiles_mask`, `waits_mask`, and `tenpai?` return the correct result for a closed agari hand without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
+### Changed
+- `Waits` queries on a closed agari hand no longer depend on which suits it uses: every tile in the hand can be discarded, and there are no waits. `Waits` is meant for hands that are not complete yet, and the answer used to differ for hands without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
 - `Shanten.regular` and `Shanten.calculate` return -1 for a complete hand with extra tiles, whichever suits it uses.
 
 ## [0.2.0] - 2027-01-01
