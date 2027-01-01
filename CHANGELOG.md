@@ -7,8 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- `Shanten.calculate` and `Shanten.regular` are more than twice as fast, and `Waits` queries are up to about 20% faster, on Ruby 4.1 + ZJIT. ([#2](https://github.com/nururi-dev/paicalc/issues/2))
+- The lookup tables take 4.4 MB instead of 16 MB, in memory and in the on-disk cache. A cached `PaiCalc.boot!` takes about 1.4 ms instead of about 22 ms.
 - `Waits` queries on a closed agari hand no longer depend on which suits it uses: every tile in the hand can be discarded, and there are no waits. `Waits` is meant for hands that are not complete yet, and the answer used to differ for hands without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
 - `Shanten.regular` and `Shanten.calculate` return -1 for a complete hand with extra tiles, whichever suits it uses.
+
+### Removed
+- `PaiCalc::LUT.suit_lut` and `PaiCalc::LUT.zihai_lut`, and the `Shanten` helpers that combined their entries. `LUT.patterns` and `LUT.tables` replace the tables.
 
 ## [0.2.0] - 2027-01-01
 

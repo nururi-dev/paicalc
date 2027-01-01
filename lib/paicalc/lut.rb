@@ -4,46 +4,57 @@ require "digest"
 require "fileutils"
 
 module PaiCalc
-  # Precomputed O(1) Lookup Tables for single-suit and zihai-suit shanten DP vectors.
+  # Precomputed O(1) lookup tables for shanten.
   #
-  # Sizes:
-  #   SUIT_LUT:  5^9 = 1,953,125 Fixnum entries (~15.6 MB) — shared across Manzu, Pinzu, Souzu
-  #   ZIHAI_LUT: 5^7 =    78,125 Fixnum entries (~0.6 MB)  — for zihai (East..Red)
+  # What a suit contributes to the regular form (4 melds + 1 head) is fully described by 10 numbers: the
+  # tiles still missing for 0..4 melds, without and with a head. Over every tile-count pattern of a suit
+  # or the zihai, these 10 numbers form only 130 distinct sets, called pattern classes. Merging suits adds
+  # 50 more, so one small table can hold the result of every merge.
   #
-  # Each entry is a single 58-bit positive Fixnum (zero nested arrays / zero child objects):
-  #   bits  0..24: 5 lanes x 5 bits -> A[0..4] = min tiles to add for k melds, 0 head (value 0..14)
-  #   bits 25..49: 5 lanes x 5 bits -> B[0..4] = min tiles to add for k melds, 1 head (value 0..14)
-  #   bits 50..53: pairs = count of distinct tile kinds with count >= 2 (0..9)
-  #   bits 54..57: kinds = count of distinct tile kinds with count >= 1 (0..9)
+  #   patterns: frozen binary String, 2 bytes per pattern (5^9 suit patterns, then 5^7 zihai patterns)
+  #     byte 0: pattern class
+  #     byte 1: id of the tile summary
+  #   tables: frozen Array of Fixnums
+  #     [summary id]           tile summary: kinds, pairs, orphan kinds, and orphan pairs. The summaries of
+  #                            four suits add up to the summary of the hand without a carry.
+  #     [row + pattern class]  merge of the row's class with one more suit:
+  #       bits  0..24: 5 lanes x 5 bits -> tiles missing for 0..4 melds with 1 head
+  #       bits 25..  : row of the merged class
   #
-  # Construction uses a separable 1D distance transform along each tile rank with
+  # The builder works on packed entries of 10 lanes x 5 bits:
+  #   bits  0..24: A[0..4] = min tiles to add for k melds, 0 head (value 0..14)
+  #   bits 25..49: B[0..4] = min tiles to add for k melds, 1 head (value 0..14)
+  # It fills them with a separable 1D distance transform along each tile rank, using
   # 10-lane 5-bit SWAR (SIMD Within A Register) parallel min.
   module LUT
     SUIT_SIZE = 1_953_125 # 5^9
     ZIHAI_SIZE = 78_125   # 5^7
 
-    # --- Shared Lane & Summary Bit Layout (consumed by Shanten) ---
+    # --- Layout of `patterns` ---
+    BYTES_PER_PATTERN = 2
+    ZIHAI_PATTERNS_OFFSET = SUIT_SIZE * BYTES_PER_PATTERN
+    PATTERNS_BYTES = (SUIT_SIZE + ZIHAI_SIZE) * BYTES_PER_PATTERN
+
+    # --- Layout of `tables` ---
+    CLASS_BITS = 8
+    MERGED_CLASS_COUNT = 180 # 130 classes of a single suit + 50 that only merging produces
+    FIRST_ROW = 1 << CLASS_BITS
+    TABLES_SIZE = FIRST_ROW + (MERGED_CLASS_COUNT << CLASS_BITS)
+
     LANE_BITS = 5
     LANE_COUNT = 10
     LANE_VALUE_BITS = 4
     LANE_MASK = (1 << LANE_VALUE_BITS) - 1
     HEAD_LANE_OFFSET = 5
+    WITH_HEAD_LANES_SHIFT = HEAD_LANE_OFFSET * LANE_BITS
+    ROW_SHIFT = HEAD_LANE_OFFSET * LANE_BITS
 
-    NO_HEAD_MELDS_1_SHIFT = 1 * LANE_BITS
-    NO_HEAD_MELDS_2_SHIFT = 2 * LANE_BITS
-    NO_HEAD_MELDS_3_SHIFT = 3 * LANE_BITS
-    NO_HEAD_MELDS_4_SHIFT = 4 * LANE_BITS
-    WITH_HEAD_MELDS_0_SHIFT = HEAD_LANE_OFFSET * LANE_BITS
-    WITH_HEAD_MELDS_1_SHIFT = (HEAD_LANE_OFFSET + 1) * LANE_BITS
-    WITH_HEAD_MELDS_2_SHIFT = (HEAD_LANE_OFFSET + 2) * LANE_BITS
-    WITH_HEAD_MELDS_3_SHIFT = (HEAD_LANE_OFFSET + 3) * LANE_BITS
-    WITH_HEAD_MELDS_4_SHIFT = (HEAD_LANE_OFFSET + 4) * LANE_BITS
-
-    PAIRS_SHIFT = 50
-    KINDS_SHIFT = 54
-    SUMMARY_MASK = 0xF
-    PAIR_UNIT = 1 << PAIRS_SHIFT
-    KIND_UNIT = 1 << KINDS_SHIFT
+    KINDS_MASK = 0x3F
+    PAIRS_SHIFT = 6
+    PAIRS_MASK = 0x3F
+    ORPHAN_KINDS_SHIFT = 12
+    ORPHAN_KINDS_MASK = 0xF
+    ORPHAN_PAIRS_SHIFT = 16
 
     # --- Packed 10-Lane Bitwise Arithmetic Constants ---
     # Each of the 10 lanes occupies 5 bits: [1 guard bit | 4-bit value 0..15].
@@ -69,43 +80,45 @@ module PaiCalc
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
 
-    CACHE_MAGIC = "PAICALC_LUT\x01".b.freeze
+    CACHE_MAGIC = "PAICALC_LUT\x02".b.freeze
     CACHE_HEADER_BYTES = CACHE_MAGIC.bytesize
     UINT64_BYTES = 8
     CACHE_DIGEST_LENGTH = 12
     CACHE_FILE_PATTERN = /\Alut_\h{#{CACHE_DIGEST_LENGTH}}\.bin(?:\z|\.tmp\.)/
-    EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + ((SUIT_SIZE + ZIHAI_SIZE) * UINT64_BYTES)
-    ZIHAI_CACHE_OFFSET = CACHE_HEADER_BYTES + (SUIT_SIZE * UINT64_BYTES)
+    EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + PATTERNS_BYTES + (TABLES_SIZE * UINT64_BYTES)
     TABLE_SOURCE_FILES = [
       __FILE__,
       File.expand_path("tile.rb", __dir__),
       File.expand_path("hand.rb", __dir__)
     ].freeze
 
-    private_constant :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
+    private_constant :BYTES_PER_PATTERN, :PATTERNS_BYTES, :MERGED_CLASS_COUNT, :TABLES_SIZE,
+                     :LANE_COUNT, :LANE_VALUE_BITS, :HEAD_LANE_OFFSET, :WITH_HEAD_LANES_SHIFT,
+                     :ALL_LANES_ONE, :ALL_LANES_GUARD_BIT, :ALL_LANES_INFINITY,
+                     :BASE_RADIX, :MAX_MELDS, :TRIPLET_TILES, :HEAD_TILES, :MAX_COPIES_BEFORE_HEAD,
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
-                     :CACHE_FILE_PATTERN, :EXPECTED_CACHE_BYTES, :ZIHAI_CACHE_OFFSET, :TABLE_SOURCE_FILES
+                     :CACHE_FILE_PATTERN, :EXPECTED_CACHE_BYTES, :TABLE_SOURCE_FILES
 
-    @suit_lut = nil
-    @zihai_lut = nil
+    @patterns = nil
+    @tables = nil
     @loaded_from_cache = false
     @source_digest = nil
     @build_mutex = Mutex.new
 
     class << self
-      def suit_lut
-        build! unless @suit_lut
-        @suit_lut
+      def patterns
+        build! unless @patterns
+        @patterns
       end
 
-      def zihai_lut
-        build! unless @zihai_lut
-        @zihai_lut
+      def tables
+        build! unless @tables
+        @tables
       end
 
-      def built? = !@suit_lut.nil? && !@zihai_lut.nil?
+      def built? = !@patterns.nil? && !@tables.nil?
 
       def loaded_from_cache? = @loaded_from_cache
 
@@ -126,10 +139,7 @@ module PaiCalc
           path = use_cache ? cache_path(cache_dir: cache_dir) : nil
           return if path && load_from_cache(path)
 
-          suit_table = build_suit_table
-          zihai_table = build_zihai_table
-          @suit_lut = suit_table
-          @zihai_lut = zihai_table
+          @patterns, @tables = build_patterns_and_tables
           @loaded_from_cache = false
           save_to_cache(path) if path
           nil
@@ -138,8 +148,8 @@ module PaiCalc
 
       def reset!
         @build_mutex.synchronize do
-          @suit_lut = nil
-          @zihai_lut = nil
+          @patterns = nil
+          @tables = nil
           @loaded_from_cache = false
           @source_digest = nil
         end
@@ -180,14 +190,15 @@ module PaiCalc
       def load_from_cache(path)
         return false unless File.file?(path)
 
-        raw = File.binread(path)
-        valid_cache = (raw.bytesize == EXPECTED_CACHE_BYTES) && (raw.byteslice(0, CACHE_HEADER_BYTES) == CACHE_MAGIC)
-        return false unless valid_cache
+        File.open(path, "rb") do |file|
+          valid_cache = (file.size == EXPECTED_CACHE_BYTES) && (file.read(CACHE_HEADER_BYTES) == CACHE_MAGIC)
+          return false unless valid_cache
 
-        suit_table = raw.unpack("Q<#{SUIT_SIZE}", offset: CACHE_HEADER_BYTES).freeze
-        zihai_table = raw.unpack("Q<#{ZIHAI_SIZE}", offset: ZIHAI_CACHE_OFFSET).freeze
-        @suit_lut = suit_table
-        @zihai_lut = zihai_table
+          patterns = file.read(PATTERNS_BYTES).freeze
+          tables = file.read.unpack("Q<*").freeze
+          @patterns = patterns
+          @tables = tables
+        end
         @loaded_from_cache = true
         true
       rescue SystemCallError, IOError
@@ -199,8 +210,8 @@ module PaiCalc
         temp_path = "#{path}.tmp.#{Process.pid}.#{Thread.current.object_id}"
         File.open(temp_path, "wb") do |file|
           file.write(CACHE_MAGIC)
-          file.write(@suit_lut.pack("Q<*"))
-          file.write(@zihai_lut.pack("Q<*"))
+          file.write(@patterns)
+          file.write(@tables.pack("Q<*"))
         end
         File.rename(temp_path, path)
         prune_stale_cache_files(path)
@@ -226,20 +237,128 @@ module PaiCalc
         nil
       end
 
-      def build_suit_table
-        table = Array.new(SUIT_SIZE, ALL_LANES_INFINITY)
-        seed_suit_exact_states(table)
-        propagate_min_distances!(table, Tile::SUIT_RANK_COUNT, SUIT_SIZE)
-        pack_pairs_and_kinds!(table, Tile::SUIT_RANK_COUNT)
-        table.freeze
+      def build_patterns_and_tables
+        class_ids = {}
+        summary_ids = {}
+        patterns = pack_patterns!(build_suit_entries, suit_summaries, class_ids, summary_ids)
+        patterns << pack_patterns!(build_zihai_entries, zihai_summaries, class_ids, summary_ids)
+        [patterns.freeze, build_tables(class_ids, summary_ids).freeze]
       end
 
-      def build_zihai_table
-        table = Array.new(ZIHAI_SIZE, ALL_LANES_INFINITY)
-        seed_zihai_exact_states(table)
-        propagate_min_distances!(table, Tile::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
-        pack_pairs_and_kinds!(table, Tile::ZIHAI_RANK_COUNT)
-        table.freeze
+      # Replaces each entry with its class and summary id, and returns them as 2 bytes per pattern.
+      # Frees the 16 MB of suit entries right away instead of leaving them to the next GC.
+      def pack_patterns!(entries, summaries, class_ids, summary_ids)
+        low_summaries, high_summaries = summaries
+        distinct_low_summaries = low_summaries.uniq
+        low_slots = low_summaries.map { |summary| distinct_low_summaries.index(summary) }
+        previous_entry = nil
+        class_id = 0
+        index = 0
+        high_summaries.each do |high_summary|
+          summary_bytes =
+            distinct_low_summaries.map do |low_summary|
+              (summary_ids[high_summary + low_summary] ||= summary_ids.size) << CLASS_BITS
+            end
+          low_slots.each do |slot|
+            entry = entries[index]
+            if entry != previous_entry # 3 of 4 patterns repeat the entry before them
+              class_id = class_ids[entry] ||= class_ids.size
+              previous_entry = entry
+            end
+            entries[index] = class_id | summary_bytes[slot]
+            index += 1
+          end
+        end
+        packed = entries.pack("v*")
+        entries.clear
+        packed
+      end
+
+      def build_tables(class_ids, summary_ids)
+        tables = Array.new(TABLES_SIZE, 0)
+        summary_ids.each { |summary, id| tables[id] = summary }
+
+        single_suit_entries = class_ids.keys
+        entries = class_ids.keys
+        class_id = 0
+        while class_id < entries.size # merging appends the classes it discovers
+          row = row_for(class_id)
+          single_suit_entries.each_with_index do |suit_entry, suit_class|
+            merged = merge_entries(entries[class_id], suit_entry)
+            merged_class = class_ids[merged] ||= class_ids.size
+            entries[merged_class] = merged
+            tables[row + suit_class] = (merged >> WITH_HEAD_LANES_SHIFT) | (row_for(merged_class) << ROW_SHIFT)
+          end
+          class_id += 1
+        end
+        tables
+      end
+
+      def row_for(class_id) = FIRST_ROW + (class_id << CLASS_BITS)
+
+      # Min-plus convolution: for every meld count, tries each split of the melds between the two sides,
+      # with the head on neither side, the left side, or the right side.
+      def merge_entries(left, right)
+        merged = 0
+        melds = 0
+        while melds <= MAX_MELDS
+          no_head = LANE_MASK
+          with_head = LANE_MASK
+          left_melds = 0
+          while left_melds <= melds
+            right_melds = melds - left_melds
+            left_no_head = lane(left, left_melds)
+            right_no_head = lane(right, right_melds)
+            no_head = [no_head, left_no_head + right_no_head].min
+            with_head = [
+              with_head,
+              lane(left, HEAD_LANE_OFFSET + left_melds) + right_no_head,
+              left_no_head + lane(right, HEAD_LANE_OFFSET + right_melds)
+            ].min
+            left_melds += 1
+          end
+          merged |= (no_head << (melds * LANE_BITS)) | (with_head << ((HEAD_LANE_OFFSET + melds) * LANE_BITS))
+          melds += 1
+        end
+        merged
+      end
+
+      def lane(entry, number) = (entry >> (number * LANE_BITS)) & LANE_MASK
+
+      def suit_summaries
+        orphan_ranks = [0, Tile::TERMINAL_HIGH_RANK]
+        [summaries_for_ranks(0...4, orphan_ranks), summaries_for_ranks(4...Tile::SUIT_RANK_COUNT, orphan_ranks)]
+      end
+
+      def zihai_summaries
+        orphan_ranks = (0...Tile::ZIHAI_RANK_COUNT)
+        [summaries_for_ranks(0...3, orphan_ranks), summaries_for_ranks(3...Tile::ZIHAI_RANK_COUNT, orphan_ranks)]
+      end
+
+      # Tile summaries of every count pattern over the given ranks, in base-5 index order.
+      def summaries_for_ranks(ranks, orphan_ranks)
+        ranks.reduce([0]) do |summaries, rank|
+          orphan = orphan_ranks.include?(rank) ? 1 : 0
+          one_copy = 1 | (orphan << ORPHAN_KINDS_SHIFT)
+          more_copies = one_copy | (1 << PAIRS_SHIFT) | (orphan << ORPHAN_PAIRS_SHIFT)
+          [0, one_copy, more_copies, more_copies, more_copies].flat_map do |added|
+            summaries.map { |summary| summary + added }
+          end
+        end
+      end
+
+      def build_suit_entries
+        entries = Array.new(SUIT_SIZE, ALL_LANES_INFINITY)
+        seed_suit_exact_states(entries)
+        propagate_min_distances!(entries, Tile::SUIT_RANK_COUNT, SUIT_SIZE)
+        entries
+      end
+
+      def build_zihai_entries
+        entries = Array.new(ZIHAI_SIZE, ALL_LANES_INFINITY)
+        seed_zihai_exact_states(entries)
+        propagate_min_distances!(entries, Tile::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
+        entries
       end
 
       # Enumerates all exact valid multisets of (k melds, h head) with 0 <= count[r] <= 4
@@ -410,59 +529,6 @@ module PaiCalc
         candidate_wins_bits = difference & ALL_LANES_GUARD_BIT
         select_candidate_mask = candidate_wins_bits - (candidate_wins_bits >> LANE_VALUE_BITS)
         current ^ ((current ^ candidate) & select_candidate_mask)
-      end
-
-      # Packs pairs (bits 50..53) and kinds (bits 54..57) into every LUT entry without division/modulo.
-      def pack_pairs_and_kinds!(table, rank_count)
-        low_ranks = rank_count / 2
-        high_ranks = rank_count - low_ranks
-        low_size = BASE5_WEIGHTS[low_ranks]
-        high_size = BASE5_WEIGHTS[high_ranks]
-
-        low_summary = build_summary_subtable(low_ranks)
-        high_summary =
-          if low_ranks == high_ranks
-            low_summary
-          else
-            build_summary_subtable(high_ranks)
-          end
-
-        high = 0
-        while high < high_size
-          base = high * low_size
-          high_bits = high_summary[high]
-          low = 0
-          while low < low_size
-            table[base + low] |= (high_bits + low_summary[low])
-            low += 1
-          end
-          high += 1
-        end
-      end
-
-      def build_summary_subtable(ranks)
-        entries = [0]
-        single_tile_delta = KIND_UNIT
-        pair_or_more_delta = KIND_UNIT | PAIR_UNIT
-
-        rank = 0
-        while rank < ranks
-          previous_length = entries.length
-          expanded = Array.new(previous_length * BASE_RADIX)
-          index = 0
-          while index < previous_length
-            base_value = entries[index]
-            expanded[index] = base_value
-            expanded[index + previous_length] = base_value + single_tile_delta
-            expanded[index + (previous_length * 2)] = base_value + pair_or_more_delta
-            expanded[index + (previous_length * 3)] = base_value + pair_or_more_delta
-            expanded[index + (previous_length * 4)] = base_value + pair_or_more_delta
-            index += 1
-          end
-          entries = expanded
-          rank += 1
-        end
-        entries
       end
     end
   end

@@ -13,27 +13,27 @@ class LutCacheTest < Minitest::Test
       LUT.build!(cache: true, cache_dir: cache_dir)
       refute LUT.loaded_from_cache?
 
-      expected_suit = LUT.suit_lut
-      expected_zihai = LUT.zihai_lut
+      expected_patterns = LUT.patterns
+      expected_tables = LUT.tables
       path = LUT.cache_path(cache_dir: cache_dir)
       assert File.file?(path), "Expected cache file at #{path}"
 
-      # 2. Warm reload loads bit-for-bit identical frozen arrays from cache
+      # 2. Warm reload loads bit-for-bit identical frozen tables from cache
       LUT.reset!
       LUT.build!(cache: true, cache_dir: cache_dir)
       assert LUT.loaded_from_cache?
-      assert LUT.suit_lut.frozen?
-      assert LUT.zihai_lut.frozen?
-      assert_equal expected_suit, LUT.suit_lut
-      assert_equal expected_zihai, LUT.zihai_lut
+      assert LUT.patterns.frozen?
+      assert LUT.tables.frozen?
+      assert_equal expected_patterns, LUT.patterns
+      assert_equal expected_tables, LUT.tables
 
       # 3. Corrupted cache file triggers safe rebuild and self-heals
       File.binwrite(path, "CORRUPTED")
       LUT.reset!
       LUT.build!(cache: true, cache_dir: cache_dir)
       refute LUT.loaded_from_cache?
-      assert_equal expected_suit, LUT.suit_lut
-      assert_equal expected_zihai, LUT.zihai_lut
+      assert_equal expected_patterns, LUT.patterns
+      assert_equal expected_tables, LUT.tables
 
       # Healed file loads cleanly on next boot
       LUT.reset!
@@ -90,25 +90,25 @@ class LutCacheTest < Minitest::Test
       # Prime cache once, then race multiple threads against warm load
       LUT.reset!
       LUT.build!(cache: true, cache_dir: cache_dir)
-      expected_suit = LUT.suit_lut
-      expected_zihai = LUT.zihai_lut
+      expected_patterns = LUT.patterns
+      expected_tables = LUT.tables
 
       LUT.reset!
       threads =
         Array.new(4) do
           Thread.new do
             LUT.build!(cache: true, cache_dir: cache_dir)
-            [LUT.suit_lut, LUT.zihai_lut]
+            [LUT.patterns, LUT.tables]
           end
         end
 
       results = threads.map(&:value)
       assert LUT.built?
-      results.each do |suit, zihai|
-        assert_same results.first[0], suit
-        assert_same results.first[1], zihai
-        assert_equal expected_suit, suit
-        assert_equal expected_zihai, zihai
+      results.each do |patterns, tables|
+        assert_same results.first[0], patterns
+        assert_same results.first[1], tables
+        assert_equal expected_patterns, patterns
+        assert_equal expected_tables, tables
       end
     end
   ensure
