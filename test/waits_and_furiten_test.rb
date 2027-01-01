@@ -64,6 +64,23 @@ class WaitsAndFuritenTest < Minitest::Test
     assert_equal "36p69s", Tile.format_mask(Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:))
   end
 
+  def test_agari_hand_queries_do_not_depend_on_suits
+    { "123456m123789s11z" => "123456m123789s1z",
+      "123456p123789s11z" => "123456p123789s1z",
+      "123456m123789p11z" => "123456m123789p1z" }.each do |text, expected_discards|
+      manzu, pinzu, souzu, zihai = Hand.parse(text)
+      assert_equal Shanten::AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:), text
+      assert_equal expected_discards, Tile.format_mask(Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:)), text
+      assert_equal expected_discards, Tile.format_mask(Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:)), text
+      assert_equal 0, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:), text
+    end
+
+    # Regular agari that is also chiitoitsu tenpai: a complete hand waits on nothing.
+    manzu, pinzu, souzu, zihai = Hand.parse("667788p122334s55z")
+    assert_equal 0, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:)
+    refute Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:)
+  end
+
   def test_furiten_rules
     # Hand waiting on 1m and 4m
     manzu, pinzu, souzu, zihai = Hand.parse("23m456p789s11122z")
