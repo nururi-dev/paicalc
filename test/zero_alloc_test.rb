@@ -11,6 +11,10 @@ class ZeroAllocTest < Minitest::Test
   WARMUP_ITERATIONS = 200
   MEASURED_ITERATIONS = 500
 
+  def setup
+    assert_equal [Thread.current], Thread.list, "Other threads would add to the process-wide allocation count"
+  end
+
   def assert_zero_allocations(label)
     # Run the exact same loop body twice: pass 0 warms up the JIT/ICs on this callsite,
     # pass 1 measures heap allocations over MEASURED_ITERATIONS iterations.
