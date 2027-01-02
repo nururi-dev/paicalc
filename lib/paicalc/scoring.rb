@@ -56,6 +56,7 @@ module PaiCalc
     CONTEXT_ROUND_WIND_SHIFT = 9   # 2 bits: 0=East, 1=South, 2=West, 3=North
     CONTEXT_SEAT_WIND_SHIFT  = 11  # 2 bits: 0=East(Dealer), 1=South, 2=West, 3=North
     CONTEXT_WIND_MASK        = 0x3
+    CONTEXT_SEAT_WIND_FIELD  = CONTEXT_WIND_MASK << CONTEXT_SEAT_WIND_SHIFT  # zero when the winner is the dealer
     CONTEXT_DORA_SHIFT       = 13  # 6 bits: 0..63 (regular + ura dora; red dora auto-counted)
     CONTEXT_DORA_MASK        = 0x3F
     CONTEXT_HONBA_SHIFT      = 19  # 8 bits: 0..255
@@ -309,7 +310,7 @@ module PaiCalc
                      :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
-                     :CONTEXT_SANMA,
+                     :CONTEXT_SEAT_WIND_FIELD, :CONTEXT_SANMA,
                      :SCORING_WIN_TILE_SHIFT, :SCORING_WIN_TILE_MASK,
                      :SCORING_MELD_COUNT_SHIFT, :SCORING_MELD_COUNT_MASK,
                      :SCORING_MENZEN_BIT, :SCORING_CHUUREN_SHIFT, :SCORING_CHUUREN_MASK,
@@ -508,8 +509,19 @@ module PaiCalc
         end
       menzen_bit = Hand.menzen?(fixed_melds) ? SCORING_MENZEN_BIT : 0
 
-      cleared_dora = context & ~(CONTEXT_DORA_MASK << CONTEXT_DORA_SHIFT)
-      cleared_dora |
+      # Tenhou (dealer) and Chiihou (non-dealer) both require a tsumo win without fixed melds.
+      # Flags that do not qualify are cleared here, so yaku evaluation only has to test the bit.
+      tsumo = (context & CONTEXT_TSUMO) != 0
+      dealer = (context & CONTEXT_SEAT_WIND_FIELD).zero?
+      unqualified_flags =
+        if tsumo && fixed_meld_count.zero?
+          dealer ? CONTEXT_CHIIHOU : CONTEXT_TENHOU
+        else
+          CONTEXT_TENHOU | CONTEXT_CHIIHOU
+        end
+
+      cleared_context = context & ~((CONTEXT_DORA_MASK << CONTEXT_DORA_SHIFT) | unqualified_flags)
+      cleared_context |
         (dora_total << CONTEXT_DORA_SHIFT) |
         ((win_tile & SCORING_WIN_TILE_MASK) << SCORING_WIN_TILE_SHIFT) |
         ((fixed_meld_count & SCORING_MELD_COUNT_MASK) << SCORING_MELD_COUNT_SHIFT) |
@@ -520,13 +532,10 @@ module PaiCalc
 
     def evaluate_kokushi(m, p, s, z, scoring_context, result_mode)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
-      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
-      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
-
       pure_thirteen_wait = (Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id: win_tile) == 2)
       yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
-      yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
-      yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
+      yaku |= YAKU_TENHOU if (scoring_context & CONTEXT_TENHOU) != 0
+      yaku |= YAKU_CHIIHOU if (scoring_context & CONTEXT_CHIIHOU) != 0
       return yaku if result_mode == RESULT_MODE_YAKU
 
       pack_points(0, 0, count_yakuman_bits(yaku), scoring_context)
@@ -892,11 +901,10 @@ module PaiCalc
 
     def evaluate_chiitoitsu_yaku(all_tiles_mask, scoring_context)
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
-      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
 
       yaku = YAKU_CHIITOITSU
-      yaku |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo
-      yaku |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo
+      yaku |= YAKU_TENHOU if (scoring_context & CONTEXT_TENHOU) != 0
+      yaku |= YAKU_CHIIHOU if (scoring_context & CONTEXT_CHIIHOU) != 0
       yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Tile::ZIHAI_MASK).zero?
       return yaku if count_yakuman_bits(yaku) > 0
 
@@ -1011,14 +1019,11 @@ module PaiCalc
 
     def evaluate_yakuman(all_tiles_mask, head, wait_type, scoring_context,
                          closed_triplet_count, quad_count, dragon_triplets, wind_triplets)
-      no_fixed_melds = ((scoring_context >> SCORING_MELD_COUNT_SHIFT) & SCORING_MELD_COUNT_MASK).zero?
-      tsumo = (scoring_context & CONTEXT_TSUMO) != 0
-      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
       chuuren_grade = (scoring_context >> SCORING_CHUUREN_SHIFT) & SCORING_CHUUREN_MASK
 
       yakuman = 0
-      yakuman |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo && no_fixed_melds
-      yakuman |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo && no_fixed_melds
+      yakuman |= YAKU_TENHOU if (scoring_context & CONTEXT_TENHOU) != 0
+      yakuman |= YAKU_CHIIHOU if (scoring_context & CONTEXT_CHIIHOU) != 0
       if closed_triplet_count == MAX_MELDS
         yakuman |= ((wait_type == WAIT_TANKI) ? YAKU_SUUANKOU_TANKI : YAKU_SUUANKOU)
       end
@@ -1134,7 +1139,7 @@ module PaiCalc
 
     def pack_points(total_han, total_fu, yakuman_multiplier, scoring_context)
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
-      dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
+      dealer = (scoring_context & CONTEXT_SEAT_WIND_FIELD).zero?
       honba = (scoring_context >> CONTEXT_HONBA_SHIFT) & CONTEXT_HONBA_MASK
       opponent_count = (scoring_context & CONTEXT_SANMA).zero? ? YONMA_OPPONENT_COUNT : SANMA_OPPONENT_COUNT
 
