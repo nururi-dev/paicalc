@@ -28,6 +28,7 @@ module PaiCalc
     MAX_MELDS = Hand::MAX_MELDS
     TILES_PER_MELD = Hand::TILES_PER_MELD
     HEAD_TILES = Hand::HEAD_TILES
+    SEQUENCE_SPAN = Hand::SEQUENCE_SPAN
     TRIPLET_TILES = Hand::TRIPLET_TILES
     COUNT_SHIFT_BASE = Hand::COUNT_SHIFT_BASE
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
@@ -317,7 +318,7 @@ module PaiCalc
                      :EAST_TILE, :NORTH_TILE, :DRAGON_START,
                      :WHITE_DRAGON_TILE, :GREEN_DRAGON_TILE, :RED_DRAGON_TILE,
                      :TERMINAL_LOW_RANK, :TERMINAL_HIGH_RANK, :SEQUENCE_MAX_START_RANK,
-                     :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :TRIPLET_TILES,
+                     :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :SEQUENCE_SPAN, :TRIPLET_TILES,
                      :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
@@ -890,7 +891,7 @@ module PaiCalc
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
 
-        if (meld_type == PACKED_SEQUENCE_CLOSED) && (win_tile >= base) && (win_tile <= (base + 2))
+        if (meld_type == PACKED_SEQUENCE_CLOSED) && (win_tile >= base) && (win_tile <= (base + SEQUENCE_SPAN))
           wait_type = sequence_wait_type(base, win_tile)
           ron_opened_index = NO_RON_OPENED_MELD
         elsif (meld_type == PACKED_TRIPLET_CLOSED) && (base == win_tile)
