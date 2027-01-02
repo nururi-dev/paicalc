@@ -425,6 +425,29 @@ module PaiCalc
     end
     private_class_method :scan_suit_draws
 
+    def scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
+      patterns = LUT.patterns
+      tables = LUT.tables
+      zihai_suit = (suit_offset == ZIHAI_OFFSET)
+      patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
+      counts = (suit_value >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
+
+      mask = 0
+      rank = 0
+      tile_bit = 1 << suit_offset
+      while counts != 0
+        if (counts & COUNT_MASK) != 0
+          kept_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
+          mask |= tile_bit if (tables[without_suit_row + kept_class] & lane_mask) <= most_missing
+        end
+        counts >>= COUNT_BITS
+        tile_bit <<= 1
+        rank += 1
+      end
+      mask
+    end
+    private_class_method :scan_suit_discards
+
     # Same as scan_suit for the manzu of sanma, which are only 1m and 9m.
     def scan_sanma_manzu(m, without_manzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
       patterns = LUT.patterns
@@ -606,29 +629,6 @@ module PaiCalc
       mask
     end
     private_class_method :discards_exact_fallback
-
-    def scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
-      patterns = LUT.patterns
-      tables = LUT.tables
-      zihai_suit = (suit_offset == ZIHAI_OFFSET)
-      patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
-      counts = (suit_value >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
-
-      mask = 0
-      rank = 0
-      tile_bit = 1 << suit_offset
-      while counts != 0
-        if (counts & COUNT_MASK) != 0
-          kept_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
-          mask |= tile_bit if (tables[without_suit_row + kept_class] & lane_mask) <= most_missing
-        end
-        counts >>= COUNT_BITS
-        tile_bit <<= 1
-        rank += 1
-      end
-      mask
-    end
-    private_class_method :scan_suit_discards
 
     def chiitoitsu_discard_mask(m, p, s, z, base_kinds, slack)
       single_costs_one = (base_kinds <= CHIITOITSU_TARGET_PAIRS)
