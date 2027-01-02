@@ -277,6 +277,8 @@ module PaiCalc
       end
 
       def build_tables(class_ids, summary_ids)
+        fail "#{summary_ids.size} tile summaries exceed the #{FIRST_ROW} ids" if summary_ids.size > FIRST_ROW
+
         tables = Array.new(TABLES_SIZE, 0)
         summary_ids.each { |summary, id| tables[id] = summary }
 
@@ -293,6 +295,8 @@ module PaiCalc
           end
           class_id += 1
         end
+        fail "#{class_ids.size} classes, expected #{MERGED_CLASS_COUNT}" unless class_ids.size == MERGED_CLASS_COUNT
+
         tables
       end
 
