@@ -143,14 +143,15 @@ class SanmaTest < Minitest::Test
   def test_random_hands_match_bruteforce
     rng = Random.new(RANDOM_SEED)
     RANDOM_TRIAL_COUNT.times do |trial|
-      meld_count = trial % 5
+      fixed_meld_count = trial % 5
       # Every other wall is small, so those hands hold many 1m and 9m, up to all four copies.
       wall = trial.even? ? WALL : MANZU + WALL.sample(16, random: rng)
-      fixed_melds, meld_tiles = random_melds(rng, meld_count)
-      closed = draw(wall.shuffle(random: rng), used: meld_tiles, size: (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
+      fixed_melds, meld_tiles = random_melds(rng, fixed_meld_count)
+      size = (3 * (4 - fixed_meld_count)) + 1 + (trial / 5 % 2)
+      closed = draw(wall.shuffle(random: rng), used: meld_tiles, size:)
 
-      assert_matches_bruteforce(closed, fixed_meld_count: meld_count, melds_keyword: { fixed_melds: }, meld_tiles:)
-      assert_matches_bruteforce(closed, fixed_meld_count: meld_count) if meld_count.positive?
+      assert_matches_bruteforce(closed, fixed_meld_count:, melds_keyword: { fixed_melds: }, meld_tiles:)
+      assert_matches_bruteforce(closed, fixed_meld_count:) if fixed_meld_count.positive?
     end
   end
 
@@ -344,9 +345,9 @@ class SanmaTest < Minitest::Test
     drawn
   end
 
-  def random_melds(rng, meld_count)
+  def random_melds(rng, fixed_meld_count)
     loop do
-      melds = MELD_TILES.sample(meld_count, random: rng)
+      melds = MELD_TILES.sample(fixed_meld_count, random: rng)
       meld_tiles = melds.flat_map(&:last)
       next if meld_tiles.tally.values.any? { |copies| copies > 4 }
 

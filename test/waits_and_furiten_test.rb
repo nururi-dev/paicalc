@@ -288,29 +288,29 @@ class WaitsAndFuritenTest < Minitest::Test
     rng = Random.new(2026_1206)
 
     200.times do |trial|
-      meld_count = trial % 5
+      fixed_meld_count = trial % 5
       drawn_hand = trial.odd?
-      closed_size = (3 * (4 - meld_count)) + (drawn_hand ? 2 : 1)
+      closed_size = (3 * (4 - fixed_meld_count)) + (drawn_hand ? 2 : 1)
       tile_limit = (trial % 3).zero? ? 12 : Tile::TILE_KIND_COUNT
       manzu, pinzu, souzu, zihai = random_hand(rng, closed_size:, tile_limit:)
       formatted = Hand.format(manzu:, pinzu:, souzu:, zihai:)
 
       if drawn_hand
-        assert_equal bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target: 0),
-                     Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
-                     "tenpai_discards mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
-        current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
+        assert_equal bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target: 0),
+                     Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     "tenpai_discards mismatch on trial #{trial} (#{formatted}, melds=#{fixed_meld_count})"
+        current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
         target = current.negative? ? 0 : current
-        assert_equal bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target:),
-                     Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
-                     "best_discards mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
+        assert_equal bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target:),
+                     Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     "best_discards mismatch on trial #{trial} (#{formatted}, melds=#{fixed_meld_count})"
       else
-        assert_equal bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, meld_count:),
-                     Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
-                     "waits_mask mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
-        assert_equal bruteforce_effective_tiles(manzu:, pinzu:, souzu:, zihai:, meld_count:),
-                     Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
-                     "effective_tiles_mask mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
+        assert_equal bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     "waits_mask mismatch on trial #{trial} (#{formatted}, melds=#{fixed_meld_count})"
+        assert_equal bruteforce_effective_tiles(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                     "effective_tiles_mask mismatch on trial #{trial} (#{formatted}, melds=#{fixed_meld_count})"
       end
     end
   end
@@ -319,12 +319,12 @@ class WaitsAndFuritenTest < Minitest::Test
     rng = Random.new(2027_0102)
 
     500.times do |trial|
-      meld_count = trial % 5
-      manzu, pinzu, souzu, zihai, fixed_melds = random_tenpai_hand(rng, meld_count)
+      fixed_meld_count = trial % 5
+      manzu, pinzu, souzu, zihai, fixed_melds = random_tenpai_hand(rng, fixed_meld_count)
 
-      [{ fixed_meld_count: meld_count }, { fixed_melds: }].each do |melds_keyword|
+      [{ fixed_meld_count: }, { fixed_melds: }].each do |melds_keyword|
         message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, #{melds_keyword})"
-        expected = bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, meld_count:)
+        expected = bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
         known_melds = melds_keyword.fetch(:fixed_melds, 0)
         expected &= ~exhausted_by_melds(manzu:, pinzu:, souzu:, zihai:, fixed_melds: known_melds)
 
@@ -339,15 +339,17 @@ class WaitsAndFuritenTest < Minitest::Test
     rng = Random.new(2027_0108)
 
     500.times do |trial|
-      meld_count = trial % 5
-      manzu, pinzu, souzu, zihai, fixed_melds = random_tenpai_hand(rng, meld_count)
+      fixed_meld_count = trial % 5
+      manzu, pinzu, souzu, zihai, fixed_melds = random_tenpai_hand(rng, fixed_meld_count)
       drawn_tile = random_live_tile(rng, manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
       manzu, pinzu, souzu, zihai = add_tile_to_hand(manzu:, pinzu:, souzu:, zihai:, tile_id: drawn_tile)
 
-      [{ fixed_meld_count: meld_count }, { fixed_melds: }].each do |melds_keyword|
+      [{ fixed_meld_count: }, { fixed_melds: }].each do |melds_keyword|
         message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, #{melds_keyword})"
         known_melds = melds_keyword.fetch(:fixed_melds, 0)
-        expected = bruteforce_tenpai_discards(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds: known_melds)
+        expected = bruteforce_tenpai_discards(
+          manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, fixed_melds: known_melds
+        )
 
         refute_equal 0, expected & (1 << drawn_tile), message
         assert_equal expected, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, **melds_keyword), message
@@ -369,18 +371,18 @@ class WaitsAndFuritenTest < Minitest::Test
   private
 
   # A complete regular hand from a random set of suits, minus one of its closed tiles,
-  # with `meld_count` of its melds packed.
-  def random_tenpai_hand(rng, meld_count)
+  # with `fixed_meld_count` of its melds packed.
+  def random_tenpai_hand(rng, fixed_meld_count)
     suits = [0, 1, 2, 3].sample(rng.rand(1..4), random: rng)
     loop do
       melds = Array.new(4) { random_meld(rng, suits.sample(random: rng)) }
       head = random_tile(rng, suits.sample(random: rng))
       next if [head, head, *melds.flat_map(&:last)].tally.values.max > 4
 
-      closed = [head, head, *melds.drop(meld_count).flat_map(&:last)]
+      closed = [head, head, *melds.drop(fixed_meld_count).flat_map(&:last)]
       closed.delete_at(rng.rand(closed.size))
       fixed_melds =
-        melds.take(meld_count).reduce(0) do |packed, (type, tiles)|
+        melds.take(fixed_meld_count).reduce(0) do |packed, (type, tiles)|
           Hand.add_meld(fixed_melds: packed, type:, base_tile: tiles.first)
         end
       hand =
@@ -411,13 +413,13 @@ class WaitsAndFuritenTest < Minitest::Test
     live_tiles.sample(random: rng)
   end
 
-  def bruteforce_tenpai_discards(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:)
+  def bruteforce_tenpai_discards(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, fixed_melds:)
     34.times.sum do |tile_id|
       next 0 if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:).zero?
 
       kept_manzu, kept_pinzu, kept_souzu, kept_zihai = remove_tile_from_hand(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       kept = { manzu: kept_manzu, pinzu: kept_pinzu, souzu: kept_souzu, zihai: kept_zihai }
-      live_waits = bruteforce_waits(**kept, meld_count:) & ~exhausted_by_melds(**kept, fixed_melds:)
+      live_waits = bruteforce_waits(**kept, fixed_meld_count:) & ~exhausted_by_melds(**kept, fixed_melds:)
       live_waits.zero? ? 0 : (1 << tile_id)
     end
   end
@@ -449,41 +451,41 @@ class WaitsAndFuritenTest < Minitest::Test
     [manzu, pinzu, souzu, zihai]
   end
 
-  def bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, meld_count:)
-    return 0 unless Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count).zero?
+  def bruteforce_waits(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
+    return 0 unless Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:).zero?
 
-    bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target: -1)
+    bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target: -1)
   end
 
-  def bruteforce_effective_tiles(manzu:, pinzu:, souzu:, zihai:, meld_count:)
-    current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
+  def bruteforce_effective_tiles(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
+    current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
     return 0 if current.negative?
 
-    bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target: current - 1)
+    bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target: current - 1)
   end
 
-  def bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target:)
+  def bruteforce_add_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target:)
     mask = 0
     34.times do |tile_id|
       next if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) >= 4
 
       next_manzu, next_pinzu, next_souzu, next_zihai = add_tile_to_hand(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       shanten = Shanten.calculate(
-        manzu: next_manzu, pinzu: next_pinzu, souzu: next_souzu, zihai: next_zihai, fixed_meld_count: meld_count
+        manzu: next_manzu, pinzu: next_pinzu, souzu: next_souzu, zihai: next_zihai, fixed_meld_count:
       )
       mask |= (1 << tile_id) if shanten == target
     end
     mask
   end
 
-  def bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, meld_count:, target:)
+  def bruteforce_discards_for_target(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, target:)
     mask = 0
     34.times do |tile_id|
       next if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:).zero?
 
       next_manzu, next_pinzu, next_souzu, next_zihai = remove_tile_from_hand(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       shanten = Shanten.calculate(
-        manzu: next_manzu, pinzu: next_pinzu, souzu: next_souzu, zihai: next_zihai, fixed_meld_count: meld_count
+        manzu: next_manzu, pinzu: next_pinzu, souzu: next_souzu, zihai: next_zihai, fixed_meld_count:
       )
       mask |= (1 << tile_id) if shanten == target
     end
