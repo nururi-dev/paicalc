@@ -254,8 +254,9 @@ module PaiCalc
 
     # Han of single yaku that count_normal_han tests by bit, which avoids a popcount per mask.
     RYANPEIKOU_HAN = 3
-    CHINITSU_MENZEN_HAN = 6
-    CHINITSU_OPEN_HAN = 5
+    CHINITSU_HAN = 6
+
+    KUISAGARI_HAN = 1 # han lost when the hand is not menzen
 
     YAKU_NAMES = {
       YAKU_RIICHI => "立直",
@@ -346,7 +347,7 @@ module PaiCalc
                      :WIND_TILES_MASK, :DRAGON_TILES_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK,
                      :YAKU_1HAN_MASK, :YAKU_2HAN_FIXED_MASK,
                      :YAKU_2HAN_KUISAGARI_MASK, :YAKU_3HAN_KUISAGARI_MASK,
-                     :RYANPEIKOU_HAN, :CHINITSU_MENZEN_HAN, :CHINITSU_OPEN_HAN
+                     :RYANPEIKOU_HAN, :CHINITSU_HAN, :KUISAGARI_HAN
 
     module_function
 
@@ -1317,19 +1318,20 @@ module PaiCalc
     private_class_method :count_yakuman_bits
 
     def count_normal_han(yaku, menzen)
+      kuisagari = menzen ? 0 : KUISAGARI_HAN
       han = Waits.popcount(yaku & YAKU_1HAN_MASK)
 
       fixed_2han = yaku & YAKU_2HAN_FIXED_MASK
       han += Waits.popcount(fixed_2han) * 2 unless fixed_2han.zero?
 
       kuisagari_2han = yaku & YAKU_2HAN_KUISAGARI_MASK
-      han += Waits.popcount(kuisagari_2han) * (menzen ? 2 : 1) unless kuisagari_2han.zero?
+      han += Waits.popcount(kuisagari_2han) * (2 - kuisagari) unless kuisagari_2han.zero?
 
       kuisagari_3han = yaku & YAKU_3HAN_KUISAGARI_MASK
-      han += Waits.popcount(kuisagari_3han) * (menzen ? 3 : 2) unless kuisagari_3han.zero?
+      han += Waits.popcount(kuisagari_3han) * (3 - kuisagari) unless kuisagari_3han.zero?
 
       han += RYANPEIKOU_HAN if (yaku & YAKU_RYANPEIKOU) != 0
-      han += (menzen ? CHINITSU_MENZEN_HAN : CHINITSU_OPEN_HAN) if (yaku & YAKU_CHINITSU) != 0
+      han += CHINITSU_HAN - kuisagari if (yaku & YAKU_CHINITSU) != 0
       han
     end
     private_class_method :count_normal_han
