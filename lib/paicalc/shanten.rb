@@ -74,10 +74,18 @@ module PaiCalc
 
     # Returns a 3-bit mask of complete winning forms (AGARI_REGULAR, AGARI_CHIITOITSU, AGARI_KOKUSHI), or 0.
     def agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
-      forms = (regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds:) == AGARI) ? AGARI_REGULAR : 0
+      patterns = LUT.patterns
+      tables = LUT.tables
+      manzu = (manzu & INDEX_MASK) << 1
+      pinzu = (pinzu & INDEX_MASK) << 1
+      souzu = (souzu & INDEX_MASK) << 1
+      zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
+
+      regular_shanten = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_melds)
+      forms = (regular_shanten == AGARI) ? AGARI_REGULAR : 0
       return forms if fixed_melds > 0
 
-      summary = tile_summary(manzu, pinzu, souzu, zihai)
+      summary = summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
       forms |= AGARI_CHIITOITSU if chiitoitsu_from_summary(summary) == AGARI
       return forms unless forms.zero?
 
