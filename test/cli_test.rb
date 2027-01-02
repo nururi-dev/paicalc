@@ -62,7 +62,7 @@ class CliTest < Minitest::Test
     assert_predicate status, :success?
     assert_equal "", stderr
     assert_includes stdout, "Tenpai discards:"
-    assert_includes stdout, "打 2z"
+    assert_includes stdout, "\n  2z -> "
   end
 
   def test_invalid_hand_exits_with_error
@@ -102,7 +102,7 @@ class CliTest < Minitest::Test
     assert_predicate status, :success?
     assert_equal "", stderr
     assert_includes stdout, "Hand:    13m123456p11s1z (11 tiles, closed_melds=2222m)"
-    assert_includes stdout, "打 1z  ->  0 tiles (none)"
+    assert_includes stdout, "\n  1z ->  0 tiles (none)"
   end
 
   def test_singular_counts_use_singular_nouns
@@ -120,7 +120,7 @@ class CliTest < Minitest::Test
     stdout, stderr, status = run_cli("-o", "222m,123p,456p", "13m11s1z")
     assert_predicate status, :success?
     assert_equal "", stderr
-    assert_includes stdout, "打 1z  ->  1 tile (2m)"
+    assert_includes stdout, "\n  1z ->  1 tile (2m)"
   end
 
   def test_invalid_open_melds_option_exits_with_error

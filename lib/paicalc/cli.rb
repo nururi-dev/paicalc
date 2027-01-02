@@ -305,7 +305,7 @@ module PaiCalc
       rows.each do |row|
         acceptances = row[:acceptances]
         tile_noun = noun_for_count(acceptances, "tile", "tiles")
-        lines << format("  打 %-3s -> %2d %s (%s)", row[:tile], acceptances, tile_noun, row[:effective_tiles])
+        lines << format("  %s -> %2d %s (%s)", row[:tile], acceptances, tile_noun, row[:effective_tiles])
       end
       lines
     end

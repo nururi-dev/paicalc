@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The lookup tables take 4.4 MB instead of 16 MB, in memory and in the on-disk cache. A cached `PaiCalc.boot!` takes about 1.4 ms instead of about 22 ms.
 - `Waits` queries on a closed agari hand no longer depend on which suits it uses: every tile in the hand can be discarded, and there are no waits. `Waits` is meant for hands that are not complete yet, and the answer used to differ for hands without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
 - `Shanten.regular` and `Shanten.calculate` return -1 for a complete hand with extra tiles, whichever suits it uses.
+- The discard rows that the `paicalc` command prints no longer start with `打`: `打 5p  -> 31 tiles` is now `5p -> 31 tiles`.
 
 ### Removed
 - `PaiCalc::LUT.suit_lut` and `PaiCalc::LUT.zihai_lut`, and the `Shanten` helpers that combined their entries. `LUT.patterns` and `LUT.tables` replace the tables.

@@ -109,14 +109,14 @@ $ paicalc 11m588p122456889s
 Hand:    11m588p122456889s (14 tiles)
 Shanten: 2 [regular=2, chiitoitsu=2, kokushi=9]
 Best discards:
-  打 5p  -> 31 tiles (1m8p123456789s)
-  打 1s  -> 27 tiles (1m58p2456789s)
-  打 9s  -> 27 tiles (1m58p1234568s)
-  打 4s  -> 15 tiles (5p1569s)
-  打 5s  -> 15 tiles (5p1469s)
-  打 6s  -> 15 tiles (5p1459s)
-  打 2s  -> 14 tiles (1m8p378s)
-  打 8s  -> 14 tiles (1m8p237s)
+  5p -> 31 tiles (1m8p123456789s)
+  1s -> 27 tiles (1m58p2456789s)
+  9s -> 27 tiles (1m58p1234568s)
+  4s -> 15 tiles (5p1569s)
+  5s -> 15 tiles (5p1469s)
+  6s -> 15 tiles (5p1459s)
+  2s -> 14 tiles (1m8p378s)
+  8s -> 14 tiles (1m8p237s)
 Time:    calc=1.23 ms (boot=1.30 ms/cache, JIT=ZJIT)
 ```
 
