@@ -181,9 +181,9 @@ module PaiCalc
 
     def meld_count(melds) = (melds >> MELD_COUNT_SHIFT) & MELD_COUNT_MASK
 
-    def open_hand?(melds) = melds.anybits?(MELD_OPEN_BIT)
+    def open_hand?(melds) = (melds & MELD_OPEN_BIT) != 0
 
-    def menzen?(melds) = melds.nobits?(MELD_OPEN_BIT)
+    def menzen?(melds) = (melds & MELD_OPEN_BIT) == 0
 
     def meld_slot(melds, index) = (melds >> (index * MELD_SLOT_BITS)) & MELD_SLOT_MASK
 
