@@ -98,13 +98,13 @@ module PaiCalc
     private_class_method :regular_at
 
     # Adds up the tile summaries of the four suits. The suits are byte positions in LUT.patterns.
+    # Shared with Waits, like the two readers below.
     def summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
       tables[patterns.getbyte(manzu + 1)] + tables[patterns.getbyte(pinzu + 1)] +
         tables[patterns.getbyte(souzu + 1)] + tables[patterns.getbyte(zihai + 1)]
     end
-    private_class_method :summary_at
 
-    # Tile summary of a whole hand given as packed suits. Shared with Waits, like the two readers below.
+    # Tile summary of a whole hand given as packed suits.
     def tile_summary(manzu, pinzu, souzu, zihai)
       summary_at(
         LUT.patterns,
@@ -115,6 +115,7 @@ module PaiCalc
         LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
       )
     end
+    private_class_method :tile_summary
 
     def chiitoitsu_from_summary(summary)
       kinds = summary & LUT::KINDS_MASK

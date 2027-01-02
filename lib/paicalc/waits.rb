@@ -240,10 +240,14 @@ module PaiCalc
       tables = LUT.tables
       required_melds = MAX_MELDS - meld_count
 
-      manzu_class = patterns.getbyte((m & INDEX_MASK) << 1)
-      pinzu_class = patterns.getbyte((p & INDEX_MASK) << 1)
-      souzu_class = patterns.getbyte((s & INDEX_MASK) << 1)
-      zihai_class = patterns.getbyte(LUT::ZIHAI_PATTERNS_OFFSET + ((z & INDEX_MASK) << 1))
+      manzu_position = (m & INDEX_MASK) << 1
+      pinzu_position = (p & INDEX_MASK) << 1
+      souzu_position = (s & INDEX_MASK) << 1
+      zihai_position = LUT::ZIHAI_PATTERNS_OFFSET + ((z & INDEX_MASK) << 1)
+      manzu_class = patterns.getbyte(manzu_position)
+      pinzu_class = patterns.getbyte(pinzu_position)
+      souzu_class = patterns.getbyte(souzu_position)
+      zihai_class = patterns.getbyte(zihai_position)
 
       pinzu_zihai_row = tables[LUT::FIRST_ROW + (pinzu_class << LUT::CLASS_BITS) + zihai_class] >> LUT::ROW_SHIFT
       without_manzu_row = tables[pinzu_zihai_row + souzu_class] >> LUT::ROW_SHIFT
@@ -257,7 +261,9 @@ module PaiCalc
       kokushi_pairs = 0
 
       if meld_count.zero?
-        summary = Shanten.tile_summary(m, p, s, z)
+        summary = Shanten.summary_at(
+          patterns, tables, manzu_position, pinzu_position, souzu_position, zihai_position
+        )
         base_kinds = summary & LUT::KINDS_MASK
         base_chiitoitsu = Shanten.chiitoitsu_from_summary(summary)
         current_shanten = base_chiitoitsu if base_chiitoitsu < current_shanten
