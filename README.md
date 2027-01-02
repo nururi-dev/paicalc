@@ -23,7 +23,7 @@ Pure Ruby also has practical benefits. Fast Mahjong engines are usually written 
 - **Strict Zero Heap Allocation**: After ZJIT warms up, calculations create no Ruby objects, so they leave no garbage for the GC (Garbage Collector) to collect. An AI search or a simulation can run millions of shanten or scoring calls without GC pauses, and per-request latency in a game server stays flat. The test suite and the benchmark check every hot path: `Hand` tile operations, `Shanten`, `Waits`, `Furiten`, and `Scoring`.
 - **Fast by Design**: A hand is four packed integers, one per suit, so a draw or a discard is one integer addition or subtraction. Shanten is a short chain of lookups in precomputed LUTs (Lookup Tables), which hold the contribution of each suit and the result of merging suits. The cost does not depend on the hand shape. Representative numbers on Ruby 4.1 + ZJIT (arm64), from the [benchmark](#benchmark-ruby-410--zjit-arm64):
   - Shanten: about 47 ns per hand (21 million ops/s)
-  - Waits: about 0.2 to 0.4 µs per hand
+  - Waits: about 0.1 to 0.2 µs per hand
   - Furiten: about 18 ns per check
   - Scoring: about 0.8 µs for a pinfu/tanyao hand, about 4.4 µs for a complex chinitsu hand
 - **Predictable Memory Footprint**: The lookup tables take about 4.4 MB per process. `PaiCalc.boot!` loads them in about 1.4 ms from a 4.4 MB on-disk cache, or builds them in about 0.6 s on the first run. Process RSS (Resident Set Size) grows by about 7 MB after a cached boot. An uncached build also needs a 16 MB work buffer, and RSS grows by about 25 MB on macOS, where the allocator keeps the freed buffer for reuse. Forked workers share the tables through Copy-on-Write.
@@ -36,8 +36,8 @@ Pure Ruby also has practical benefits. Fast Mahjong engines are usually written 
 | `PaiCalc.boot!` (binary cache) | — | `1.4 ms` | startup only |
 | `Shanten.regular` (O(1) LUT) | `29,873,040 ops/s` | `33.5 ns/op` | `0` |
 | `Shanten.calculate` (O(1) LUT) | `21,445,421 ops/s` | `46.6 ns/op` | `0` |
-| `Waits.waits_mask` (4-suit tenpai) | `2,421,894 ops/s` | `412.9 ns/op` | `0` |
-| `Waits.waits_mask` (1-suit chuuren) | `5,815,644 ops/s` | `171.9 ns/op` | `0` |
+| `Waits.waits_mask` (4-suit tenpai) | `4,386,927 ops/s` | `227.9 ns/op` | `0` |
+| `Waits.waits_mask` (1-suit chuuren) | `7,518,797 ops/s` | `133.0 ns/op` | `0` |
 | `Furiten.furiten?` (bitwise O(1)) | `56,274,620 ops/s` | `17.8 ns/op` | `0` |
 | `Scoring.evaluate` (Pinfu / Tanyao) | `1,198,265 ops/s` | `834.5 ns/op` | `0` |
 | `Scoring.evaluate` (Complex Chinitsu) | `225,887 ops/s` | `4.43 µs/op` | `0` |
