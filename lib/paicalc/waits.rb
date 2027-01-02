@@ -78,8 +78,11 @@ module PaiCalc
     # for a 13-tile (or 3*(4-meld_count)+1) hand. Returns 0 if the hand is not tenpai
     # or if every winning tile is exhausted (4 copies) by own standing tiles + own `fixed_melds`.
     def waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0)
-      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
-      scan_tiles(manzu, pinzu, souzu, zihai, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four)
+      meld_count = resolve_meld_count(fixed_melds:, fixed_meld_count:)
+      scan_tiles(
+        manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_WAITS, target_shanten: TENPAI,
+        players: :four
+      )
     end
 
     # Returns true iff the hand is genuinely tenpai (at least one waiting tile remains
@@ -95,21 +98,25 @@ module PaiCalc
       manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0, players: PaiCalc.players
     )
       Sanma.validate_melds!(fixed_melds) if players == :three
-      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      meld_count = resolve_meld_count(fixed_melds:, fixed_meld_count:)
       scan_tiles(
-        manzu, pinzu, souzu, zihai, meld_count, fixed_melds, SCAN_MODE_EFFECTIVE_TILES, TENPAI, players
+        manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_EFFECTIVE_TILES,
+        target_shanten: TENPAI, players:
       )
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand after drawing, returns a 34-bit Fixnum
     # bitmask of tiles in hand whose discard leaves the hand genuinely tenpai (waits_mask != 0).
     def tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0)
-      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      meld_count = resolve_meld_count(fixed_melds:, fixed_meld_count:)
       if fixed_melds.zero?
-        return scan_tiles(manzu, pinzu, souzu, zihai, meld_count, 0, SCAN_MODE_DISCARD, TENPAI, :four)
+        return scan_tiles(
+          manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds: 0, scan_mode: SCAN_MODE_DISCARD,
+          target_shanten: TENPAI, players: :four
+        )
       end
 
-      tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, fixed_melds)
+      tenpai_discards_for_melds(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:)
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand, returns a 34-bit Fixnum bitmask of
@@ -118,7 +125,7 @@ module PaiCalc
       manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0, players: PaiCalc.players
     )
       Sanma.validate_melds!(fixed_melds) if players == :three
-      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      meld_count = resolve_meld_count(fixed_melds:, fixed_meld_count:)
       current_shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count, players:)
       target_shanten =
         if current_shanten < TENPAI
@@ -128,11 +135,14 @@ module PaiCalc
         end
 
       if (target_shanten == TENPAI) && !fixed_melds.zero?
-        real_tenpai_discards = tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, fixed_melds)
+        real_tenpai_discards = tenpai_discards_for_melds(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:)
         return real_tenpai_discards unless real_tenpai_discards.zero?
       end
 
-      scan_tiles(manzu, pinzu, souzu, zihai, meld_count, 0, SCAN_MODE_DISCARD, target_shanten, players)
+      scan_tiles(
+        manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds: 0, scan_mode: SCAN_MODE_DISCARD, target_shanten:,
+        players:
+      )
     end
 
     # Counts how many tile copies remain (out of 4 each) across all tile kinds in mask,
@@ -151,13 +161,19 @@ module PaiCalc
         souzu_tile = SOUZU_OFFSET + rank
 
         if tile_in_mask?(mask, manzu_tile)
-          total += remaining_copies(manzu, visible_manzu, shift, fixed_melds, manzu_tile)
+          total += remaining_copies(
+            hand_suit: manzu, visible_suit: visible_manzu, shift:, fixed_melds:, tile_id: manzu_tile
+          )
         end
         if tile_in_mask?(mask, pinzu_tile)
-          total += remaining_copies(pinzu, visible_pinzu, shift, fixed_melds, pinzu_tile)
+          total += remaining_copies(
+            hand_suit: pinzu, visible_suit: visible_pinzu, shift:, fixed_melds:, tile_id: pinzu_tile
+          )
         end
         if tile_in_mask?(mask, souzu_tile)
-          total += remaining_copies(souzu, visible_souzu, shift, fixed_melds, souzu_tile)
+          total += remaining_copies(
+            hand_suit: souzu, visible_suit: visible_souzu, shift:, fixed_melds:, tile_id: souzu_tile
+          )
         end
         rank += 1
       end
@@ -167,7 +183,9 @@ module PaiCalc
         zihai_tile = ZIHAI_OFFSET + rank
         if tile_in_mask?(mask, zihai_tile)
           shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-          total += remaining_copies(zihai, visible_zihai, shift, fixed_melds, zihai_tile)
+          total += remaining_copies(
+            hand_suit: zihai, visible_suit: visible_zihai, shift:, fixed_melds:, tile_id: zihai_tile
+          )
         end
         rank += 1
       end
@@ -190,7 +208,7 @@ module PaiCalc
 
     # --- Private Bitwise & Partial-Merge Scanners ---
 
-    def resolve_meld_count(fixed_melds, fixed_meld_count)
+    def resolve_meld_count(fixed_melds:, fixed_meld_count:)
       return fixed_meld_count if fixed_melds.zero?
       fail ArgumentError, "pass either fixed_melds: or fixed_meld_count:, not both" unless fixed_meld_count.zero?
 
@@ -201,7 +219,7 @@ module PaiCalc
     def tile_in_mask?(mask, tile_id) = (mask & (1 << tile_id)) != 0
     private_class_method :tile_in_mask?
 
-    def remaining_copies(hand_suit, visible_suit, shift, fixed_melds, tile_id)
+    def remaining_copies(hand_suit:, visible_suit:, shift:, fixed_melds:, tile_id:)
       used = ((hand_suit >> shift) & COUNT_MASK) + ((visible_suit >> shift) & COUNT_MASK)
       used += Hand.meld_tile_count(fixed_melds, tile_id) unless fixed_melds.zero?
       remaining = MAX_COPIES - used
@@ -211,7 +229,7 @@ module PaiCalc
 
     # Returns a 34-bit Fixnum bitmask of tiles whose total count across standing tiles + own
     # packed melds has reached MAX_COPIES (4).
-    def exhausted_tiles_mask(m, p, s, z, fixed_melds)
+    def exhausted_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
       return 0 if fixed_melds.zero?
 
       exhausted = 0
@@ -225,11 +243,19 @@ module PaiCalc
         if meld_type >= Hand::MELD_OPEN_QUAD
           exhausted |= (1 << base)
         elsif meld_type == Hand::MELD_PON
-          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base)
+          exhausted |= (1 << base) if tile_exhausted_by_self?(
+            manzu:, pinzu:, souzu:, zihai:, fixed_melds:, tile_id: base
+          )
         elsif meld_type == Hand::MELD_CHII
-          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base)
-          exhausted |= (1 << (base + 1)) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base + 1)
-          exhausted |= (1 << (base + 2)) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base + 2)
+          exhausted |= (1 << base) if tile_exhausted_by_self?(
+            manzu:, pinzu:, souzu:, zihai:, fixed_melds:, tile_id: base
+          )
+          exhausted |= (1 << (base + 1)) if tile_exhausted_by_self?(
+            manzu:, pinzu:, souzu:, zihai:, fixed_melds:, tile_id: base + 1
+          )
+          exhausted |= (1 << (base + 2)) if tile_exhausted_by_self?(
+            manzu:, pinzu:, souzu:, zihai:, fixed_melds:, tile_id: base + 2
+          )
         end
 
         index += 1
@@ -238,8 +264,8 @@ module PaiCalc
     end
     private_class_method :exhausted_tiles_mask
 
-    def tile_exhausted_by_self?(m, p, s, z, fixed_melds, tile_id)
-      standing_copies = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:)
+    def tile_exhausted_by_self?(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, tile_id:)
+      standing_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       meld_copies = Hand.meld_tile_count(fixed_melds, tile_id)
       (standing_copies + meld_copies) >= MAX_COPIES
     end
@@ -248,15 +274,15 @@ module PaiCalc
     # Shared engine for waits_mask (SCAN_MODE_WAITS), effective_tiles_mask (SCAN_MODE_EFFECTIVE_TILES), and
     # discard queries (SCAN_MODE_DISCARD). Looks up the pattern classes, the partial merges, and the base
     # shanten once, then scans the candidate tiles with one merge lookup each plus O(1) incremental chiitoitsu/kokushi.
-    def scan_tiles(m, p, s, z, meld_count, fixed_melds, scan_mode, target_shanten, players)
+    def scan_tiles(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:, scan_mode:, target_shanten:, players:)
       patterns = LUT.patterns
       tables = LUT.tables
       required_melds = MAX_MELDS - meld_count
 
-      manzu_position = (players == :four) ? ((m & INDEX_MASK) << 1) : Shanten.sanma_manzu_position(m, players)
-      pinzu_position = (p & INDEX_MASK) << 1
-      souzu_position = (s & INDEX_MASK) << 1
-      zihai_position = LUT::ZIHAI_PATTERNS_OFFSET + ((z & INDEX_MASK) << 1)
+      manzu_position = (players == :four) ? ((manzu & INDEX_MASK) << 1) : Shanten.sanma_manzu_position(manzu, players:)
+      pinzu_position = (pinzu & INDEX_MASK) << 1
+      souzu_position = (souzu & INDEX_MASK) << 1
+      zihai_position = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
       manzu_class = patterns.getbyte(manzu_position)
       pinzu_class = patterns.getbyte(pinzu_position)
       souzu_class = patterns.getbyte(souzu_position)
@@ -275,7 +301,7 @@ module PaiCalc
 
       if meld_count.zero?
         summary = Shanten.summary_at(
-          patterns, tables, manzu_position, pinzu_position, souzu_position, zihai_position
+          patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:
         )
         base_kinds = summary & LUT::KINDS_MASK
         base_chiitoitsu = Shanten.chiitoitsu_from_summary(summary)
@@ -291,10 +317,10 @@ module PaiCalc
 
         # Guard against oversized (>14-tile) inputs where a single discard could stay below target_shanten.
         if current_shanten < target_shanten
-          standing_tile_count = Hand.suit_total(m) + Hand.suit_total(p) + Hand.suit_total(s) + Hand.suit_total(z)
+          standing_tile_count = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
           standard_drawn_tiles = (required_melds * TILES_PER_MELD) + HEAD_TILES
           if standing_tile_count > standard_drawn_tiles
-            return discards_exact_fallback(m, p, s, z, meld_count, target_shanten, players)
+            return discards_exact_fallback(manzu:, pinzu:, souzu:, zihai:, meld_count:, target_shanten:, players:)
           end
         end
 
@@ -302,16 +328,21 @@ module PaiCalc
         mask = 0
         if base_regular <= target_shanten
           mask |= regular_tiles_mask(
-            m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
-            pinzu_zihai_row, without_manzu_row, required_melds, target_missing, 0, SCAN_MODE_DISCARD, players
+            manzu:, pinzu:, souzu:, zihai:, manzu_class:, pinzu_class:, souzu_class:, zihai_class:, pinzu_zihai_row:,
+            without_manzu_row:, required_melds:, target_missing:, exhausted_mask: 0, scan_mode: SCAN_MODE_DISCARD,
+            players:
           )
         end
 
         if base_chiitoitsu <= target_shanten
-          mask |= chiitoitsu_discard_mask(m, p, s, z, base_kinds, target_shanten - base_chiitoitsu)
+          mask |= chiitoitsu_discard_mask(
+            manzu:, pinzu:, souzu:, zihai:, base_kinds:, slack: target_shanten - base_chiitoitsu
+          )
         end
         if base_kokushi <= target_shanten
-          mask |= kokushi_discard_mask(m, p, s, z, kokushi_pairs, target_shanten - base_kokushi)
+          mask |= kokushi_discard_mask(
+            manzu:, pinzu:, souzu:, zihai:, kokushi_pairs:, slack: target_shanten - base_kokushi
+          )
         end
         return mask
       end
@@ -321,27 +352,28 @@ module PaiCalc
 
       target_shanten = current_shanten - 1
       target_missing = target_shanten + 1
-      exhausted_mask = exhausted_tiles_mask(m, p, s, z, fixed_melds)
+      exhausted_mask = exhausted_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
       mask = 0
 
       if base_regular == current_shanten
         mask |= regular_tiles_mask(
-          m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
-          pinzu_zihai_row, without_manzu_row, required_melds, target_missing, exhausted_mask, scan_mode, players
+          manzu:, pinzu:, souzu:, zihai:, manzu_class:, pinzu_class:, souzu_class:, zihai_class:, pinzu_zihai_row:,
+          without_manzu_row:, required_melds:, target_missing:, exhausted_mask:, scan_mode:, players:
         )
       end
 
-      mask |= chiitoitsu_add_mask(m, p, s, z, base_kinds) if base_chiitoitsu == current_shanten
-      mask |= kokushi_add_mask(m, p, s, z, kokushi_pairs) if base_kokushi == current_shanten
+      mask |= chiitoitsu_add_mask(manzu:, pinzu:, souzu:, zihai:, base_kinds:) if base_chiitoitsu == current_shanten
+      mask |= kokushi_add_mask(manzu:, pinzu:, souzu:, zihai:, kokushi_pairs:) if base_kokushi == current_shanten
       mask &= ~exhausted_mask unless exhausted_mask.zero?
       mask &= Tile::SANMA_MASK unless players == :four
       mask
     end
     private_class_method :scan_tiles
 
-    def regular_tiles_mask(m, p, s, z, manzu_class, pinzu_class, souzu_class, zihai_class,
-                           pinzu_zihai_row, without_manzu_row, required_melds, target_missing,
-                           exhausted_mask, scan_mode, players)
+    def regular_tiles_mask(
+      manzu:, pinzu:, souzu:, zihai:, manzu_class:, pinzu_class:, souzu_class:, zihai_class:, pinzu_zihai_row:,
+      without_manzu_row:, required_melds:, target_missing:, exhausted_mask:, scan_mode:, players:
+    )
       tables = LUT.tables
       lane_shift = required_melds * LUT::LANE_BITS
       lane_mask = LUT::LANE_MASK << lane_shift
@@ -350,32 +382,44 @@ module PaiCalc
       skip_empty_suit = discard_mode || target_missing.zero?
       mask = 0
 
-      unless skip_empty_suit && m.zero?
+      unless skip_empty_suit && manzu.zero?
         mask |=
           if players == :four
-            scan_suit(m, MANZU_OFFSET, without_manzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+            scan_suit(
+              suit_value: manzu, suit_offset: MANZU_OFFSET, without_suit_row: without_manzu_row, lane_mask:,
+              most_missing:, exhausted_mask:, discard_mode:
+            )
           else
-            scan_sanma_manzu(m, without_manzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+            scan_sanma_manzu(manzu:, without_manzu_row:, lane_mask:, most_missing:, exhausted_mask:, discard_mode:)
           end
       end
 
-      scan_pinzu = !(skip_empty_suit && p.zero?)
-      scan_zihai = !(skip_empty_suit && z.zero?)
+      scan_pinzu = !(skip_empty_suit && pinzu.zero?)
+      scan_zihai = !(skip_empty_suit && zihai.zero?)
       if scan_pinzu || scan_zihai
         manzu_souzu_row = tables[LUT::FIRST_ROW + (manzu_class << LUT::CLASS_BITS) + souzu_class] >> LUT::ROW_SHIFT
         if scan_pinzu
           without_pinzu_row = tables[manzu_souzu_row + zihai_class] >> LUT::ROW_SHIFT
-          mask |= scan_suit(p, PINZU_OFFSET, without_pinzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+          mask |= scan_suit(
+            suit_value: pinzu, suit_offset: PINZU_OFFSET, without_suit_row: without_pinzu_row, lane_mask:,
+            most_missing:, exhausted_mask:, discard_mode:
+          )
         end
         if scan_zihai
           without_zihai_row = tables[manzu_souzu_row + pinzu_class] >> LUT::ROW_SHIFT
-          mask |= scan_suit(z, ZIHAI_OFFSET, without_zihai_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+          mask |= scan_suit(
+            suit_value: zihai, suit_offset: ZIHAI_OFFSET, without_suit_row: without_zihai_row, lane_mask:,
+            most_missing:, exhausted_mask:, discard_mode:
+          )
         end
       end
 
-      unless skip_empty_suit && s.zero?
+      unless skip_empty_suit && souzu.zero?
         without_souzu_row = tables[pinzu_zihai_row + manzu_class] >> LUT::ROW_SHIFT
-        mask |= scan_suit(s, SOUZU_OFFSET, without_souzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+        mask |= scan_suit(
+          suit_value: souzu, suit_offset: SOUZU_OFFSET, without_suit_row: without_souzu_row, lane_mask:, most_missing:,
+          exhausted_mask:, discard_mode:
+        )
       end
 
       mask
@@ -388,16 +432,18 @@ module PaiCalc
     # lane_mask, most_missing: the lane for the required melds, and the target in the same bit position.
     #
     # Both scans shift by a constant on every step, because ZJIT calls a C function for a variable shift.
-    def scan_suit(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+    def scan_suit(
+      suit_value:, suit_offset:, without_suit_row:, lane_mask:, most_missing:, exhausted_mask:, discard_mode:
+    )
       if discard_mode
-        scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
+        scan_suit_discards(suit_value:, suit_offset:, without_suit_row:, lane_mask:, most_missing:)
       else
-        scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
+        scan_suit_draws(suit_value:, suit_offset:, without_suit_row:, lane_mask:, most_missing:, exhausted_mask:)
       end
     end
     private_class_method :scan_suit
 
-    def scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
+    def scan_suit_draws(suit_value:, suit_offset:, without_suit_row:, lane_mask:, most_missing:, exhausted_mask:)
       patterns = LUT.patterns
       tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
@@ -405,7 +451,7 @@ module PaiCalc
       counts_mask = zihai_suit ? ZIHAI_COUNTS_MASK : SUIT_COUNTS_MASK
       counts = (suit_value >> COUNT_SHIFT_BASE) & counts_mask
       winning_draw = most_missing.zero?
-      candidates = winning_draw ? connected_ranks(counts, zihai_suit) : counts_mask
+      candidates = winning_draw ? connected_ranks(counts, zihai_suit:) : counts_mask
 
       mask = 0
       rank = 0
@@ -425,7 +471,7 @@ module PaiCalc
     end
     private_class_method :scan_suit_draws
 
-    def scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
+    def scan_suit_discards(suit_value:, suit_offset:, without_suit_row:, lane_mask:, most_missing:)
       patterns = LUT.patterns
       tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
@@ -449,12 +495,12 @@ module PaiCalc
     private_class_method :scan_suit_discards
 
     # Same as scan_suit for the manzu of sanma, which are only 1m and 9m.
-    def scan_sanma_manzu(m, without_manzu_row, lane_mask, most_missing, exhausted_mask, discard_mode)
+    def scan_sanma_manzu(manzu:, without_manzu_row:, lane_mask:, most_missing:, exhausted_mask:, discard_mode:)
       patterns = LUT.patterns
       tables = LUT.tables
-      manzu_position = Shanten.sanma_manzu_position(m, :three)
-      m1_copies = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
-      m9_copies = (m >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      manzu_position = Shanten.sanma_manzu_position(manzu, players: :three)
+      m1_copies = (manzu >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      m9_copies = (manzu >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
       if discard_mode
         scan_m1 = m1_copies > 0
         scan_m9 = m9_copies > 0
@@ -480,7 +526,7 @@ module PaiCalc
 
     # Ranks where a drawn tile can join the suit's own tiles in a meld or head, as nonzero 3-bit fields.
     # Every group holding the drawn tile also has a tile of the same rank or, in a number suit, a rank next to it.
-    def connected_ranks(counts, zihai_suit)
+    def connected_ranks(counts, zihai_suit:)
       return counts if zihai_suit
 
       (counts | (counts << COUNT_BITS) | (counts >> COUNT_BITS)) & SUIT_COUNTS_MASK
@@ -488,17 +534,17 @@ module PaiCalc
     private_class_method :connected_ranks
 
     # Any tile with count == 1 adds a pair; when kinds < 7, any tile with count == 0 reduces missing kinds.
-    def chiitoitsu_add_mask(m, p, s, z, base_kinds)
+    def chiitoitsu_add_mask(manzu:, pinzu:, souzu:, zihai:, base_kinds:)
       accept_missing_kind = (base_kinds < CHIITOITSU_TARGET_PAIRS)
       mask = 0
       rank = 0
       while rank < SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (m >> shift) & COUNT_MASK
+        copies = (manzu >> shift) & COUNT_MASK
         mask |= (1 << (MANZU_OFFSET + rank)) if (copies == 1) || (accept_missing_kind && copies.zero?)
-        copies = (p >> shift) & COUNT_MASK
+        copies = (pinzu >> shift) & COUNT_MASK
         mask |= (1 << (PINZU_OFFSET + rank)) if (copies == 1) || (accept_missing_kind && copies.zero?)
-        copies = (s >> shift) & COUNT_MASK
+        copies = (souzu >> shift) & COUNT_MASK
         mask |= (1 << (SOUZU_OFFSET + rank)) if (copies == 1) || (accept_missing_kind && copies.zero?)
         rank += 1
       end
@@ -506,7 +552,7 @@ module PaiCalc
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (z >> shift) & COUNT_MASK
+        copies = (zihai >> shift) & COUNT_MASK
         mask |= (1 << (ZIHAI_OFFSET + rank)) if (copies == 1) || (accept_missing_kind && copies.zero?)
         rank += 1
       end
@@ -515,29 +561,29 @@ module PaiCalc
     private_class_method :chiitoitsu_add_mask
 
     # Only the 13 orphan tiles can reduce kokushi shanten: count == 0 always helps; count == 1 helps iff no pair yet.
-    def kokushi_add_mask(m, p, s, z, kokushi_pairs)
+    def kokushi_add_mask(manzu:, pinzu:, souzu:, zihai:, kokushi_pairs:)
       needs_pair = kokushi_pairs.zero?
       mask = 0
 
-      copies = (m >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (manzu >> LOW_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << MANZU_OFFSET) if copies.zero? || (needs_pair && (copies == 1))
-      copies = (m >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (manzu >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << (MANZU_OFFSET + TERMINAL_HIGH_RANK)) if copies.zero? || (needs_pair && (copies == 1))
 
-      copies = (p >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (pinzu >> LOW_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << PINZU_OFFSET) if copies.zero? || (needs_pair && (copies == 1))
-      copies = (p >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (pinzu >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << (PINZU_OFFSET + TERMINAL_HIGH_RANK)) if copies.zero? || (needs_pair && (copies == 1))
 
-      copies = (s >> LOW_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (souzu >> LOW_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << SOUZU_OFFSET) if copies.zero? || (needs_pair && (copies == 1))
-      copies = (s >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
+      copies = (souzu >> HIGH_TERMINAL_SHIFT) & COUNT_MASK
       mask |= (1 << (SOUZU_OFFSET + TERMINAL_HIGH_RANK)) if copies.zero? || (needs_pair && (copies == 1))
 
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (z >> shift) & COUNT_MASK
+        copies = (zihai >> shift) & COUNT_MASK
         mask |= (1 << (ZIHAI_OFFSET + rank)) if copies.zero? || (needs_pair && (copies == 1))
         rank += 1
       end
@@ -545,8 +591,11 @@ module PaiCalc
     end
     private_class_method :kokushi_add_mask
 
-    def tenpai_discards_for_melds(m, p, s, z, meld_count, fixed_melds)
-      candidate_discards = scan_tiles(m, p, s, z, meld_count, 0, SCAN_MODE_DISCARD, TENPAI, :four)
+    def tenpai_discards_for_melds(manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:)
+      candidate_discards = scan_tiles(
+        manzu:, pinzu:, souzu:, zihai:, meld_count:, fixed_melds: 0, scan_mode: SCAN_MODE_DISCARD,
+        target_shanten: TENPAI, players: :four
+      )
       return 0 if candidate_discards.zero?
 
       mask = 0
@@ -556,19 +605,28 @@ module PaiCalc
 
         manzu_bit = 1 << (MANZU_OFFSET + rank)
         if ((candidate_discards & manzu_bit) != 0) &&
-           !scan_tiles(m - delta, p, s, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(
+             manzu: manzu - delta, pinzu:, souzu:, zihai:, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_WAITS,
+             target_shanten: TENPAI, players: :four
+           ).zero?
           mask |= manzu_bit
         end
 
         pinzu_bit = 1 << (PINZU_OFFSET + rank)
         if ((candidate_discards & pinzu_bit) != 0) &&
-           !scan_tiles(m, p - delta, s, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(
+             manzu:, pinzu: pinzu - delta, souzu:, zihai:, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_WAITS,
+             target_shanten: TENPAI, players: :four
+           ).zero?
           mask |= pinzu_bit
         end
 
         souzu_bit = 1 << (SOUZU_OFFSET + rank)
         if ((candidate_discards & souzu_bit) != 0) &&
-           !scan_tiles(m, p, s - delta, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(
+             manzu:, pinzu:, souzu: souzu - delta, zihai:, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_WAITS,
+             target_shanten: TENPAI, players: :four
+           ).zero?
           mask |= souzu_bit
         end
 
@@ -580,7 +638,10 @@ module PaiCalc
         delta = TILE_DELTA[rank]
         zihai_bit = 1 << (ZIHAI_OFFSET + rank)
         if ((candidate_discards & zihai_bit) != 0) &&
-           !scan_tiles(m, p, s, z - delta, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(
+             manzu:, pinzu:, souzu:, zihai: zihai - delta, meld_count:, fixed_melds:, scan_mode: SCAN_MODE_WAITS,
+             target_shanten: TENPAI, players: :four
+           ).zero?
           mask |= zihai_bit
         end
         rank += 1
@@ -590,25 +651,25 @@ module PaiCalc
     end
     private_class_method :tenpai_discards_for_melds
 
-    def discards_exact_fallback(m, p, s, z, meld_count, target_shanten, players)
+    def discards_exact_fallback(manzu:, pinzu:, souzu:, zihai:, meld_count:, target_shanten:, players:)
       mask = 0
       rank = 0
       while rank < SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         delta = TILE_DELTA[rank]
 
-        if (((m >> shift) & COUNT_MASK) != 0) &&
-           (Shanten.calculate(manzu: m - delta, pinzu: p, souzu: s, zihai: z,
+        if (((manzu >> shift) & COUNT_MASK) != 0) &&
+           (Shanten.calculate(manzu: manzu - delta, pinzu:, souzu:, zihai:,
                               fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (MANZU_OFFSET + rank))
         end
-        if (((p >> shift) & COUNT_MASK) != 0) &&
-           (Shanten.calculate(manzu: m, pinzu: p - delta, souzu: s, zihai: z,
+        if (((pinzu >> shift) & COUNT_MASK) != 0) &&
+           (Shanten.calculate(manzu:, pinzu: pinzu - delta, souzu:, zihai:,
                               fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (PINZU_OFFSET + rank))
         end
-        if (((s >> shift) & COUNT_MASK) != 0) &&
-           (Shanten.calculate(manzu: m, pinzu: p, souzu: s - delta, zihai: z,
+        if (((souzu >> shift) & COUNT_MASK) != 0) &&
+           (Shanten.calculate(manzu:, pinzu:, souzu: souzu - delta, zihai:,
                               fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (SOUZU_OFFSET + rank))
         end
@@ -618,8 +679,8 @@ module PaiCalc
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        if (((z >> shift) & COUNT_MASK) != 0) &&
-           (Shanten.calculate(manzu: m, pinzu: p, souzu: s, zihai: z - TILE_DELTA[rank],
+        if (((zihai >> shift) & COUNT_MASK) != 0) &&
+           (Shanten.calculate(manzu:, pinzu:, souzu:, zihai: zihai - TILE_DELTA[rank],
                               fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (ZIHAI_OFFSET + rank))
         end
@@ -630,33 +691,33 @@ module PaiCalc
     end
     private_class_method :discards_exact_fallback
 
-    def chiitoitsu_discard_mask(m, p, s, z, base_kinds, slack)
+    def chiitoitsu_discard_mask(manzu:, pinzu:, souzu:, zihai:, base_kinds:, slack:)
       single_costs_one = (base_kinds <= CHIITOITSU_TARGET_PAIRS)
       mask = 0
       rank = 0
       while rank < SUIT_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (m >> shift) & COUNT_MASK
-        mask |= (1 << (MANZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
-        copies = (p >> shift) & COUNT_MASK
-        mask |= (1 << (PINZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
-        copies = (s >> shift) & COUNT_MASK
-        mask |= (1 << (SOUZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
+        copies = (manzu >> shift) & COUNT_MASK
+        mask |= (1 << (MANZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies:, single_costs_one:, slack:)
+        copies = (pinzu >> shift) & COUNT_MASK
+        mask |= (1 << (PINZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies:, single_costs_one:, slack:)
+        copies = (souzu >> shift) & COUNT_MASK
+        mask |= (1 << (SOUZU_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies:, single_costs_one:, slack:)
         rank += 1
       end
 
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (z >> shift) & COUNT_MASK
-        mask |= (1 << (ZIHAI_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
+        copies = (zihai >> shift) & COUNT_MASK
+        mask |= (1 << (ZIHAI_OFFSET + rank)) if acceptable_chiitoitsu_discard?(copies:, single_costs_one:, slack:)
         rank += 1
       end
       mask
     end
     private_class_method :chiitoitsu_discard_mask
 
-    def acceptable_chiitoitsu_discard?(copies, single_costs_one, slack)
+    def acceptable_chiitoitsu_discard?(copies:, single_costs_one:, slack:)
       return false if copies.zero?
       return true if (copies >= 3) || (slack >= 1)
       return false if copies == 2
@@ -665,7 +726,7 @@ module PaiCalc
     end
     private_class_method :acceptable_chiitoitsu_discard?
 
-    def kokushi_discard_mask(m, p, s, z, kokushi_pairs, slack)
+    def kokushi_discard_mask(manzu:, pinzu:, souzu:, zihai:, kokushi_pairs:, slack:)
       pair_costs_one = (kokushi_pairs == 1)
       mask = 0
       rank = 0
@@ -673,16 +734,16 @@ module PaiCalc
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         terminal_rank = rank.zero? || (rank == TERMINAL_HIGH_RANK)
 
-        copies = (m >> shift) & COUNT_MASK
-        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+        copies = (manzu >> shift) & COUNT_MASK
+        if acceptable_kokushi_discard?(copies:, orphan_tile: terminal_rank, pair_costs_one:, slack:)
           mask |= (1 << (MANZU_OFFSET + rank))
         end
-        copies = (p >> shift) & COUNT_MASK
-        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+        copies = (pinzu >> shift) & COUNT_MASK
+        if acceptable_kokushi_discard?(copies:, orphan_tile: terminal_rank, pair_costs_one:, slack:)
           mask |= (1 << (PINZU_OFFSET + rank))
         end
-        copies = (s >> shift) & COUNT_MASK
-        if acceptable_kokushi_discard?(copies, terminal_rank, pair_costs_one, slack)
+        copies = (souzu >> shift) & COUNT_MASK
+        if acceptable_kokushi_discard?(copies:, orphan_tile: terminal_rank, pair_costs_one:, slack:)
           mask |= (1 << (SOUZU_OFFSET + rank))
         end
         rank += 1
@@ -691,15 +752,17 @@ module PaiCalc
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        copies = (z >> shift) & COUNT_MASK
-        mask |= (1 << (ZIHAI_OFFSET + rank)) if acceptable_kokushi_discard?(copies, true, pair_costs_one, slack)
+        copies = (zihai >> shift) & COUNT_MASK
+        mask |= (1 << (ZIHAI_OFFSET + rank)) if acceptable_kokushi_discard?(
+          copies:, orphan_tile: true, pair_costs_one:, slack:
+        )
         rank += 1
       end
       mask
     end
     private_class_method :kokushi_discard_mask
 
-    def acceptable_kokushi_discard?(copies, orphan_tile, pair_costs_one, slack)
+    def acceptable_kokushi_discard?(copies:, orphan_tile:, pair_costs_one:, slack:)
       return false if copies.zero?
       return true if !orphan_tile || (copies >= 3) || (slack >= 1)
       return false if copies == 1

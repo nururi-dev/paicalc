@@ -36,15 +36,18 @@ module PaiCalc
     def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0, players: PaiCalc.players)
       patterns = LUT.patterns
       tables = LUT.tables
-      manzu = (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players)
-      pinzu = (pinzu & INDEX_MASK) << 1
-      souzu = (souzu & INDEX_MASK) << 1
-      zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
+      manzu_position = (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players:)
+      pinzu_position = (pinzu & INDEX_MASK) << 1
+      souzu_position = (souzu & INDEX_MASK) << 1
+      zihai_position = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
 
-      best = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_meld_count)
+      best = regular_at(
+        patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:,
+        required_melds: MAX_MELDS - fixed_meld_count
+      )
       return best if fixed_meld_count > 0
 
-      summary = summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
+      summary = summary_at(patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:)
       chiitoitsu_shanten = chiitoitsu_from_summary(summary)
       best = chiitoitsu_shanten if chiitoitsu_shanten < best
       kokushi_shanten = kokushi_from_summary(summary)
@@ -55,24 +58,24 @@ module PaiCalc
     # Computes exact regular (4 melds + 1 head) shanten only.
     def regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0, players: PaiCalc.players)
       regular_at(
-        LUT.patterns,
-        LUT.tables,
-        (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players),
-        (pinzu & INDEX_MASK) << 1,
-        (souzu & INDEX_MASK) << 1,
-        LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1),
-        MAX_MELDS - fixed_meld_count
+        patterns: LUT.patterns,
+        tables: LUT.tables,
+        manzu_position: (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players:),
+        pinzu_position: (pinzu & INDEX_MASK) << 1,
+        souzu_position: (souzu & INDEX_MASK) << 1,
+        zihai_position: LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1),
+        required_melds: MAX_MELDS - fixed_meld_count
       )
     end
 
     # Computes exact Chiitoitsu (7 distinct pairs) shanten.
     def chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
-      chiitoitsu_from_summary(tile_summary(manzu, pinzu, souzu, zihai))
+      chiitoitsu_from_summary(tile_summary(manzu:, pinzu:, souzu:, zihai:))
     end
 
     # Computes exact Kokushi Musou (13 orphans) shanten.
     def kokushi(manzu:, pinzu:, souzu:, zihai:)
-      kokushi_from_summary(tile_summary(manzu, pinzu, souzu, zihai))
+      kokushi_from_summary(tile_summary(manzu:, pinzu:, souzu:, zihai:))
     end
 
     def agari?(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0)
@@ -83,16 +86,19 @@ module PaiCalc
     def agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0)
       patterns = LUT.patterns
       tables = LUT.tables
-      manzu = (manzu & INDEX_MASK) << 1
-      pinzu = (pinzu & INDEX_MASK) << 1
-      souzu = (souzu & INDEX_MASK) << 1
-      zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
+      manzu_position = (manzu & INDEX_MASK) << 1
+      pinzu_position = (pinzu & INDEX_MASK) << 1
+      souzu_position = (souzu & INDEX_MASK) << 1
+      zihai_position = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
 
-      regular_shanten = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_meld_count)
+      regular_shanten = regular_at(
+        patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:,
+        required_melds: MAX_MELDS - fixed_meld_count
+      )
       forms = (regular_shanten == AGARI) ? AGARI_REGULAR : 0
       return forms if fixed_meld_count > 0
 
-      summary = summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
+      summary = summary_at(patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:)
       forms |= AGARI_CHIITOITSU if chiitoitsu_from_summary(summary) == AGARI
       return forms unless forms.zero?
 
@@ -104,7 +110,7 @@ module PaiCalc
     # Byte position in LUT.patterns of the manzu of a sanma hand. Shared with Waits.
     # 1m and 9m, the only manzu in sanma, cannot form a sequence, so they are looked up as the first two zihai ranks.
     # Shifts by constants instead of calling `Hand.tile_count`, because ZJIT calls a C function for a variable shift.
-    def sanma_manzu_position(manzu, players)
+    def sanma_manzu_position(manzu, players:)
       Sanma.validate_players!(players)
       Sanma.validate_manzu!(manzu)
       m1_copies = (manzu >> Hand::LOW_TERMINAL_SHIFT) & Hand::COUNT_MASK
@@ -113,32 +119,34 @@ module PaiCalc
     end
 
     # Merges the pattern classes of the four suits and reads the shanten for the required melds + 1 head.
-    # The suits are byte positions in LUT.patterns.
-    def regular_at(patterns, tables, manzu, pinzu, souzu, zihai, required_melds)
-      row = LUT::FIRST_ROW + (patterns.getbyte(manzu) << LUT::CLASS_BITS)
-      row = tables[row + patterns.getbyte(pinzu)] >> LUT::ROW_SHIFT
-      row = tables[row + patterns.getbyte(souzu)] >> LUT::ROW_SHIFT
-      merged = tables[row + patterns.getbyte(zihai)]
+    # The positions are byte offsets in LUT.patterns.
+    def regular_at(
+      patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:, required_melds:
+    )
+      row = LUT::FIRST_ROW + (patterns.getbyte(manzu_position) << LUT::CLASS_BITS)
+      row = tables[row + patterns.getbyte(pinzu_position)] >> LUT::ROW_SHIFT
+      row = tables[row + patterns.getbyte(souzu_position)] >> LUT::ROW_SHIFT
+      merged = tables[row + patterns.getbyte(zihai_position)]
       ((merged >> (required_melds * LUT::LANE_BITS)) & LUT::LANE_MASK) - 1
     end
     private_class_method :regular_at
 
-    # Adds up the tile summaries of the four suits. The suits are byte positions in LUT.patterns.
+    # Adds up the tile summaries of the four suits. The positions are byte offsets in LUT.patterns.
     # Shared with Waits, like the two readers below.
-    def summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
-      tables[patterns.getbyte(manzu + 1)] + tables[patterns.getbyte(pinzu + 1)] +
-        tables[patterns.getbyte(souzu + 1)] + tables[patterns.getbyte(zihai + 1)]
+    def summary_at(patterns:, tables:, manzu_position:, pinzu_position:, souzu_position:, zihai_position:)
+      tables[patterns.getbyte(manzu_position + 1)] + tables[patterns.getbyte(pinzu_position + 1)] +
+        tables[patterns.getbyte(souzu_position + 1)] + tables[patterns.getbyte(zihai_position + 1)]
     end
 
     # Tile summary of a whole hand given as packed suits.
-    def tile_summary(manzu, pinzu, souzu, zihai)
+    def tile_summary(manzu:, pinzu:, souzu:, zihai:)
       summary_at(
-        LUT.patterns,
-        LUT.tables,
-        (manzu & INDEX_MASK) << 1,
-        (pinzu & INDEX_MASK) << 1,
-        (souzu & INDEX_MASK) << 1,
-        LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
+        patterns: LUT.patterns,
+        tables: LUT.tables,
+        manzu_position: (manzu & INDEX_MASK) << 1,
+        pinzu_position: (pinzu & INDEX_MASK) << 1,
+        souzu_position: (souzu & INDEX_MASK) << 1,
+        zihai_position: LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
       )
     end
     private_class_method :tile_summary
