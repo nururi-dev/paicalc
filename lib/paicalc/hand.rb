@@ -179,13 +179,13 @@ module PaiCalc
       result
     end
 
-    def meld_count(melds) = (melds >> MELD_COUNT_SHIFT) & MELD_COUNT_MASK
+    def meld_count(fixed_melds) = (fixed_melds >> MELD_COUNT_SHIFT) & MELD_COUNT_MASK
 
-    def open_hand?(melds) = (melds & MELD_OPEN_BIT) != 0
+    def open_hand?(fixed_melds) = (fixed_melds & MELD_OPEN_BIT) != 0
 
-    def menzen?(melds) = (melds & MELD_OPEN_BIT) == 0
+    def menzen?(fixed_melds) = (fixed_melds & MELD_OPEN_BIT) == 0
 
-    def meld_slot(melds, index) = (melds >> (index * MELD_SLOT_BITS)) & MELD_SLOT_MASK
+    def meld_slot(fixed_melds, index) = (fixed_melds >> (index * MELD_SLOT_BITS)) & MELD_SLOT_MASK
 
     def meld_base_tile(slot) = slot & MELD_BASE_MASK
 
@@ -196,15 +196,15 @@ module PaiCalc
     def meld_from_seat(slot) = (slot >> MELD_SEAT_SHIFT) & MELD_SEAT_MASK
 
     # Counts how many copies of `tile_id` (0..33) are used across all fixed melds
-    # (chii, pon, open quad, closed quad) in a 56-bit packed `melds` Fixnum.
-    def meld_tile_count(melds, tile_id)
-      return 0 if melds.zero?
+    # (chii, pon, open quad, closed quad) in a 56-bit packed `fixed_melds` Fixnum.
+    def meld_tile_count(fixed_melds, tile_id)
+      return 0 if fixed_melds.zero?
 
       copies = 0
-      total_melds = meld_count(melds)
+      total_melds = meld_count(fixed_melds)
       index = 0
       while index < total_melds
-        slot = meld_slot(melds, index)
+        slot = meld_slot(fixed_melds, index)
         base = meld_base_tile(slot)
         type = meld_type(slot)
         if type == MELD_CHII
