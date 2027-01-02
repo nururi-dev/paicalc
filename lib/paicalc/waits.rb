@@ -34,6 +34,8 @@ module PaiCalc
     COUNT_SHIFT_BASE = Hand::COUNT_SHIFT_BASE
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
+    SUIT_COUNTS_MASK = Hand::SUIT_COUNTS_MASK
+    ZIHAI_COUNTS_MASK = Hand::ZIHAI_COUNTS_MASK
     MAX_COPIES = Hand::MAX_TILE_COPIES
     LOW_TERMINAL_SHIFT = COUNT_SHIFT_BASE
     HIGH_TERMINAL_SHIFT = COUNT_SHIFT_BASE + (Tile::TERMINAL_HIGH_RANK * COUNT_BITS)
@@ -55,7 +57,8 @@ module PaiCalc
     private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES,
                      :CHIITOITSU_TARGET_PAIRS, :INACTIVE_SHANTEN,
                      :SCAN_MODE_WAITS, :SCAN_MODE_EFFECTIVE_TILES, :SCAN_MODE_DISCARD,
-                     :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :MAX_COPIES,
+                     :INDEX_MASK, :TILE_DELTA, :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK,
+                     :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK, :MAX_COPIES,
                      :LOW_TERMINAL_SHIFT, :HIGH_TERMINAL_SHIFT,
                      :SUIT_RANK_COUNT, :ZIHAI_RANK_COUNT,
                      :MANZU_OFFSET, :PINZU_OFFSET, :SOUZU_OFFSET, :ZIHAI_OFFSET, :TERMINAL_HIGH_RANK,
@@ -234,7 +237,7 @@ module PaiCalc
 
     # Shared engine for waits_mask (SCAN_MODE_WAITS), effective_tiles_mask (SCAN_MODE_EFFECTIVE_TILES), and
     # discard queries (SCAN_MODE_DISCARD). Looks up the pattern classes, the partial merges, and the base
-    # shanten once, then scans all 34 tiles with one merge lookup each plus O(1) incremental chiitoitsu/kokushi.
+    # shanten once, then scans the candidate tiles with one merge lookup each plus O(1) incremental chiitoitsu/kokushi.
     def scan_tiles(m, p, s, z, meld_count, packed_melds, scan_mode, target_shanten)
       patterns = LUT.patterns
       tables = LUT.tables
@@ -379,18 +382,22 @@ module PaiCalc
       patterns = LUT.patterns
       tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
-      rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
       patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
-      counts = suit_value >> COUNT_SHIFT_BASE
+      counts_mask = zihai_suit ? ZIHAI_COUNTS_MASK : SUIT_COUNTS_MASK
+      counts = (suit_value >> COUNT_SHIFT_BASE) & counts_mask
+      winning_draw = most_missing.zero?
+      candidates = winning_draw ? connected_ranks(counts, zihai_suit) : counts_mask
 
       mask = 0
       rank = 0
       tile_bit = 1 << suit_offset
-      while rank < rank_count
-        if ((counts & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
+      while candidates != 0
+        if ((candidates & COUNT_MASK) != 0) &&
+           ((counts & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
           drawn_class = patterns.getbyte(patterns_offset + (((suit_value + TILE_DELTA[rank]) & INDEX_MASK) << 1))
           mask |= tile_bit if (tables[without_suit_row + drawn_class] & lane_mask) <= most_missing
         end
+        candidates >>= COUNT_BITS
         counts >>= COUNT_BITS
         tile_bit <<= 1
         rank += 1
@@ -398,6 +405,15 @@ module PaiCalc
       mask
     end
     private_class_method :scan_suit_draws
+
+    # Ranks where a drawn tile can join the suit's own tiles in a meld or head, as nonzero 3-bit fields.
+    # Every group holding the drawn tile also has a tile of the same rank or, in a number suit, a rank next to it.
+    def connected_ranks(counts, zihai_suit)
+      return counts if zihai_suit
+
+      (counts | (counts << COUNT_BITS) | (counts >> COUNT_BITS)) & SUIT_COUNTS_MASK
+    end
+    private_class_method :connected_ranks
 
     # Any tile with count == 1 adds a pair; when kinds < 7, any tile with count == 0 reduces missing kinds.
     def chiitoitsu_add_mask(m, p, s, z, base_kinds)
