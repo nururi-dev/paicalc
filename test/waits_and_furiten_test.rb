@@ -291,7 +291,65 @@ class WaitsAndFuritenTest < Minitest::Test
     end
   end
 
+  def test_waits_match_bruteforce_shanten_on_random_tenpai_hands
+    rng = Random.new(2027_0102)
+
+    500.times do |trial|
+      meld_count = trial % 5
+      manzu, pinzu, souzu, zihai, packed_melds = random_tenpai_hand(rng, meld_count)
+
+      [meld_count, packed_melds].uniq.each do |melds|
+        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, melds=#{melds})"
+        expected = bruteforce_waits(manzu, pinzu, souzu, zihai, meld_count)
+        expected &= ~exhausted_by_melds(manzu, pinzu, souzu, zihai, melds)
+
+        refute_equal 0, expected, message
+        assert_equal expected, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+        assert_equal expected, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+      end
+    end
+  end
+
   private
+
+  # A complete regular hand from a random set of suits, minus one of its closed tiles,
+  # with `meld_count` of its melds packed.
+  def random_tenpai_hand(rng, meld_count)
+    suits = [0, 1, 2, 3].sample(rng.rand(1..4), random: rng)
+    loop do
+      melds = Array.new(4) { random_meld(rng, suits.sample(random: rng)) }
+      head = random_tile(rng, suits.sample(random: rng))
+      next if [head, head, *melds.flat_map(&:last)].tally.values.max > 4
+
+      closed = [head, head, *melds.drop(meld_count).flat_map(&:last)]
+      closed.delete_at(rng.rand(closed.size))
+      packed_melds =
+        melds.take(meld_count).reduce(0) do |packed, (type, tiles)|
+          Hand.add_meld(melds: packed, type:, base_tile: tiles.first)
+        end
+      return [*closed.reduce([0, 0, 0, 0]) { |hand, tile_id| add_tile_to_hand(*hand, tile_id) }, packed_melds]
+    end
+  end
+
+  def random_meld(rng, suit)
+    if suit < 3 && rng.rand(3).positive?
+      start = (suit * 9) + rng.rand(7)
+      [Hand::MELD_CHII, [start, start + 1, start + 2]]
+    else
+      [Hand::MELD_PON, [random_tile(rng, suit)] * 3]
+    end
+  end
+
+  def random_tile(rng, suit) = (suit * 9) + rng.rand((suit == 3) ? 7 : 9)
+
+  def exhausted_by_melds(manzu, pinzu, souzu, zihai, melds)
+    return 0 if melds <= 4
+
+    34.times.sum do |tile_id|
+      copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) + Hand.meld_tile_count(melds, tile_id)
+      (copies >= 4) ? (1 << tile_id) : 0
+    end
+  end
 
   def random_hand(rng, closed_size, tile_limit)
     counts = Array.new(Tile::TILE_KIND_COUNT, 0)
