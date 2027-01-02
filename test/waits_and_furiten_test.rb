@@ -310,6 +310,26 @@ class WaitsAndFuritenTest < Minitest::Test
     end
   end
 
+  def test_discards_match_bruteforce_waits_on_random_tenpai_hands
+    rng = Random.new(2027_0108)
+
+    500.times do |trial|
+      meld_count = trial % 5
+      *hand, packed_melds = random_tenpai_hand(rng, meld_count)
+      drawn_tile = random_live_tile(rng, hand, packed_melds)
+      manzu, pinzu, souzu, zihai = add_tile_to_hand(*hand, drawn_tile)
+
+      [meld_count, packed_melds].uniq.each do |melds|
+        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, melds=#{melds})"
+        expected = bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, melds)
+
+        refute_equal 0, expected & (1 << drawn_tile), message
+        assert_equal expected, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+        assert_equal expected, Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+      end
+    end
+  end
+
   private
 
   # A complete regular hand from a random set of suits, minus one of its closed tiles,
@@ -341,6 +361,26 @@ class WaitsAndFuritenTest < Minitest::Test
   end
 
   def random_tile(rng, suit) = (suit * 9) + rng.rand((suit == 3) ? 7 : 9)
+
+  def random_live_tile(rng, hand, packed_melds)
+    manzu, pinzu, souzu, zihai = hand
+    live_tiles =
+      34.times.select do |tile_id|
+        closed_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
+        (closed_copies + Hand.meld_tile_count(packed_melds, tile_id)) < 4
+      end
+    live_tiles.sample(random: rng)
+  end
+
+  def bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, melds)
+    34.times.sum do |tile_id|
+      next 0 if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:).zero?
+
+      kept = remove_tile_from_hand(manzu, pinzu, souzu, zihai, tile_id)
+      live_waits = bruteforce_waits(*kept, meld_count) & ~exhausted_by_melds(*kept, melds)
+      live_waits.zero? ? 0 : (1 << tile_id)
+    end
+  end
 
   def exhausted_by_melds(manzu, pinzu, souzu, zihai, melds)
     return 0 if melds <= 4
