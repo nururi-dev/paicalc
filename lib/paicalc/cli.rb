@@ -254,7 +254,7 @@ module PaiCalc
 
       if (total_tiles + (meld_count * TILES_PER_MELD)) > STANDARD_HAND_TILES
         meld_noun = noun_for_count(meld_count, "meld", "melds")
-        fail ArgumentError, "hand plus #{meld_count} #{meld_noun} exceeds 4 melds and 1 pair"
+        fail ArgumentError, "hand plus #{meld_count} #{meld_noun} exceeds 4 melds and 1 head"
       end
 
       Tile::TILE_KIND_COUNT.times do |tile_id|

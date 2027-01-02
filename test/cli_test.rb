@@ -194,14 +194,14 @@ class CliTest < Minitest::Test
     _stdout, stderr, status = run_cli("-o", "123p,333s", "-c", "4444m", "456m789s1z")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
-    assert_includes stderr, "Error: hand plus 3 melds exceeds 4 melds and 1 pair"
+    assert_includes stderr, "Error: hand plus 3 melds exceeds 4 melds and 1 head"
   end
 
   def test_excess_total_tiles_with_one_meld_uses_singular_noun
     _stdout, stderr, status = run_cli("-c", "1111m", "234567m234567p")
     refute_predicate status, :success?
     assert_equal 1, status.exitstatus
-    assert_includes stderr, "Error: hand plus 1 meld exceeds 4 melds and 1 pair"
+    assert_includes stderr, "Error: hand plus 1 meld exceeds 4 melds and 1 head"
   end
 
   def test_oversized_stdin_line_exits_with_error

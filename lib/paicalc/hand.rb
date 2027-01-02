@@ -119,7 +119,7 @@ module PaiCalc
 
     def tile_count(suit, rank) = (suit >> (COUNT_SHIFT_BASE + (rank * COUNT_BITS_PER_RANK))) & COUNT_MASK
 
-    # Returns the tile count (0..4) for a 0..33 tile_id across the four closed suit Fixnums.
+    # Returns the tile count (0..4) for a 0..33 tile_id across the four standing-tile suit Fixnums.
     def tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       if tile_id < Tile::PINZU_OFFSET
         tile_count(manzu, tile_id - Tile::MANZU_OFFSET)

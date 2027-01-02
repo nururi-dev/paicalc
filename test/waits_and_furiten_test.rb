@@ -392,8 +392,8 @@ class WaitsAndFuritenTest < Minitest::Test
     manzu, pinzu, souzu, zihai = hand
     live_tiles =
       34.times.select do |tile_id|
-        closed_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
-        (closed_copies + Hand.meld_tile_count(fixed_melds, tile_id)) < 4
+        standing_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
+        (standing_copies + Hand.meld_tile_count(fixed_melds, tile_id)) < 4
       end
     live_tiles.sample(random: rng)
   end
@@ -412,8 +412,8 @@ class WaitsAndFuritenTest < Minitest::Test
     return 0 if fixed_melds.zero?
 
     34.times.sum do |tile_id|
-      closed_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
-      (closed_copies + Hand.meld_tile_count(fixed_melds, tile_id) >= 4) ? (1 << tile_id) : 0
+      standing_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
+      (standing_copies + Hand.meld_tile_count(fixed_melds, tile_id) >= 4) ? (1 << tile_id) : 0
     end
   end
 

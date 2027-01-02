@@ -238,9 +238,9 @@ module PaiCalc
     private_class_method :exhausted_tiles_mask
 
     def tile_exhausted_by_self?(m, p, s, z, fixed_melds, tile_id)
-      closed_copies = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:)
+      standing_copies = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:)
       meld_copies = Hand.meld_tile_count(fixed_melds, tile_id)
-      (closed_copies + meld_copies) >= MAX_COPIES
+      (standing_copies + meld_copies) >= MAX_COPIES
     end
     private_class_method :tile_exhausted_by_self?
 
@@ -290,9 +290,9 @@ module PaiCalc
 
         # Guard against oversized (>14-tile) inputs where a single discard could stay below target_shanten.
         if current_shanten < target_shanten
-          total_closed = Hand.suit_total(m) + Hand.suit_total(p) + Hand.suit_total(s) + Hand.suit_total(z)
+          standing_tile_count = Hand.suit_total(m) + Hand.suit_total(p) + Hand.suit_total(s) + Hand.suit_total(z)
           standard_drawn_tiles = (required_melds * TILES_PER_MELD) + HEAD_TILES
-          if total_closed > standard_drawn_tiles
+          if standing_tile_count > standard_drawn_tiles
             return discards_exact_fallback(m, p, s, z, meld_count, target_shanten, players)
           end
         end
