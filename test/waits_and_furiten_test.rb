@@ -356,6 +356,16 @@ class WaitsAndFuritenTest < Minitest::Test
     end
   end
 
+  def test_popcount_covers_48_bits
+    assert_equal 0, Waits.popcount(0)
+    assert_equal 48, Waits.popcount(0xFFFF_FFFF_FFFF)
+
+    48.times do |bit|
+      assert_equal 1, Waits.popcount(1 << bit), "bit #{bit}"
+      assert_equal bit + 1, Waits.popcount((1 << (bit + 1)) - 1), "lowest #{bit + 1} bits"
+    end
+  end
+
   private
 
   # A complete regular hand from a random set of suits, minus one of its closed tiles,
