@@ -111,42 +111,42 @@ class HandTest < Minitest::Test
   end
 
   def test_packed_melds_bitfield
-    melds = 0
-    assert_equal 0, Hand.meld_count(melds)
-    assert Hand.menzen?(melds)
-    refute Hand.open_hand?(melds)
+    fixed_melds = 0
+    assert_equal 0, Hand.meld_count(fixed_melds)
+    assert Hand.menzen?(fixed_melds)
+    refute Hand.open_hand?(fixed_melds)
 
     # Closed quad preserves menzen status
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::WHITE_DRAGON)
-    assert_equal 1, Hand.meld_count(melds)
-    assert Hand.menzen?(melds)
-    refute Hand.open_hand?(melds)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::WHITE_DRAGON)
+    assert_equal 1, Hand.meld_count(fixed_melds)
+    assert Hand.menzen?(fixed_melds)
+    refute Hand.open_hand?(fixed_melds)
 
     # Open Chii with 1 red dora (345p -> base 3p, red_count=1, from kamicha)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, red_count: 1, from_seat: Hand::SEAT_KAMICHA)
-    assert_equal 2, Hand.meld_count(melds)
-    refute Hand.menzen?(melds)
-    assert Hand.open_hand?(melds)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, red_count: 1, from_seat: Hand::SEAT_KAMICHA)
+    assert_equal 2, Hand.meld_count(fixed_melds)
+    refute Hand.menzen?(fixed_melds)
+    assert Hand.open_hand?(fixed_melds)
 
-    first_slot = Hand.meld_slot(melds, 0)
+    first_slot = Hand.meld_slot(fixed_melds, 0)
     assert_equal Hand::MELD_CLOSED_QUAD, Hand.meld_type(first_slot)
     assert_equal Tile::WHITE_DRAGON, Hand.meld_base_tile(first_slot)
 
-    second_slot = Hand.meld_slot(melds, 1)
+    second_slot = Hand.meld_slot(fixed_melds, 1)
     assert_equal Hand::MELD_CHII, Hand.meld_type(second_slot)
     assert_equal Tile::P3, Hand.meld_base_tile(second_slot)
     assert_equal 1, Hand.meld_red_count(second_slot)
     assert_equal Hand::SEAT_KAMICHA, Hand.meld_from_seat(second_slot)
 
     # Meld tile counts across closed quad, chii, and pon
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, from_seat: Hand::SEAT_KAMICHA)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: Tile::M2, from_seat: Hand::SEAT_SHIMOCHA)
-    assert_equal 4, Hand.meld_tile_count(melds, Tile::WHITE_DRAGON)
-    assert_equal 2, Hand.meld_tile_count(melds, Tile::P3)
-    assert_equal 2, Hand.meld_tile_count(melds, Tile::P4)
-    assert_equal 2, Hand.meld_tile_count(melds, Tile::P5)
-    assert_equal 3, Hand.meld_tile_count(melds, Tile::M2)
-    assert_equal 0, Hand.meld_tile_count(melds, Tile::M1)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_CHII, base_tile: Tile::P3, from_seat: Hand::SEAT_KAMICHA)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_PON, base_tile: Tile::M2, from_seat: Hand::SEAT_SHIMOCHA)
+    assert_equal 4, Hand.meld_tile_count(fixed_melds, Tile::WHITE_DRAGON)
+    assert_equal 2, Hand.meld_tile_count(fixed_melds, Tile::P3)
+    assert_equal 2, Hand.meld_tile_count(fixed_melds, Tile::P4)
+    assert_equal 2, Hand.meld_tile_count(fixed_melds, Tile::P5)
+    assert_equal 3, Hand.meld_tile_count(fixed_melds, Tile::M2)
+    assert_equal 0, Hand.meld_tile_count(fixed_melds, Tile::M1)
     assert_equal 0, Hand.meld_tile_count(0, Tile::WHITE_DRAGON)
 
     # tile_count_by_id across all 4 suits

@@ -13,21 +13,21 @@ class SanmaOracle
     @missing_by_suit = {}
   end
 
-  def shanten(counts, fixed_melds)
-    return regular(counts, fixed_melds) if fixed_melds.positive?
+  def shanten(counts, fixed_meld_count)
+    return regular(counts, fixed_meld_count) if fixed_meld_count.positive?
 
     [regular(counts, 0), chiitoitsu(counts), kokushi(counts)].min
   end
 
   # Tiles missing for the closest hand of 4 melds and a head, minus one.
-  def regular(counts, fixed_melds)
+  def regular(counts, fixed_meld_count)
     suits = [
       suit_missing([counts[0], counts[8]], sequences: false),
       suit_missing(counts[9, 9], sequences: true),
       suit_missing(counts[18, 9], sequences: true),
       suit_missing(counts[27, 7], sequences: false)
     ]
-    suits.reduce { |left, right| combine(left, right) }[[MELDS - fixed_melds, 1]] - 1
+    suits.reduce { |left, right| combine(left, right) }[[MELDS - fixed_meld_count, 1]] - 1
   end
 
   def chiitoitsu(counts)
@@ -40,28 +40,28 @@ class SanmaOracle
   end
 
   # `meld_counts` holds the copies of each tile in the player's own melds.
-  def effective_tiles(counts, fixed_melds, meld_counts)
-    current = shanten(counts, fixed_melds)
+  def effective_tiles(counts, fixed_meld_count, meld_counts)
+    current = shanten(counts, fixed_meld_count)
     return [] if current.negative?
 
     KINDS.select do |kind|
-      (counts[kind] + meld_counts[kind]) < MAX_COPIES && shanten(change(counts, kind, 1), fixed_melds) < current
+      (counts[kind] + meld_counts[kind]) < MAX_COPIES && shanten(change(counts, kind, 1), fixed_meld_count) < current
     end
   end
 
-  def waits(counts, fixed_melds, meld_counts)
-    shanten(counts, fixed_melds).zero? ? effective_tiles(counts, fixed_melds, meld_counts) : []
+  def waits(counts, fixed_meld_count, meld_counts)
+    shanten(counts, fixed_meld_count).zero? ? effective_tiles(counts, fixed_meld_count, meld_counts) : []
   end
 
-  def tenpai_discards(counts, fixed_melds, meld_counts)
-    held(counts).select { |kind| waits(change(counts, kind, -1), fixed_melds, meld_counts).any? }
+  def tenpai_discards(counts, fixed_meld_count, meld_counts)
+    held(counts).select { |kind| waits(change(counts, kind, -1), fixed_meld_count, meld_counts).any? }
   end
 
   # Discards that reach the lowest shanten. A tenpai with a live wait comes before one without.
-  def best_discards(counts, fixed_melds, meld_counts)
-    shanten_after = held(counts).to_h { |kind| [kind, shanten(change(counts, kind, -1), fixed_melds)] }
+  def best_discards(counts, fixed_meld_count, meld_counts)
+    shanten_after = held(counts).to_h { |kind| [kind, shanten(change(counts, kind, -1), fixed_meld_count)] }
     lowest = shanten_after.values.min
-    live = lowest.zero? ? tenpai_discards(counts, fixed_melds, meld_counts) : []
+    live = lowest.zero? ? tenpai_discards(counts, fixed_meld_count, meld_counts) : []
     live.any? ? live : shanten_after.select { |_, value| value == lowest }.keys
   end
 

@@ -24,12 +24,12 @@ module PaiCalc
       validate_tile!((Tile::M2..Tile::M8).find { |tile_id| Hand.tile_count(manzu, tile_id).positive? })
     end
 
-    # A plain meld count (0..4) says nothing about the tiles, so it always passes.
-    def validate_melds!(melds)
-      meld_count = Hand.meld_count(melds)
+    # Takes only the packed fixed melds, because their number does not say which tiles they hold.
+    def validate_melds!(fixed_melds)
+      meld_count = Hand.meld_count(fixed_melds)
       index = 0
       while index < meld_count
-        slot = Hand.meld_slot(melds, index)
+        slot = Hand.meld_slot(fixed_melds, index)
         if Hand.meld_type(slot) == Hand::MELD_CHII
           fail ArgumentError, "sanma has no chii: correct the meld, or use players: :four"
         end

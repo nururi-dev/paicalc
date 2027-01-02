@@ -401,21 +401,21 @@ module PaiCalc
       end
     end
 
-    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0, players: PaiCalc.players)
+    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, fixed_melds: 0, players: PaiCalc.players)
       if players == :three
         Sanma.validate_manzu!(manzu)
-        Sanma.validate_melds!(melds)
+        Sanma.validate_melds!(fixed_melds)
       end
       target = dora_for(dora_indicator, players:)
-      Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(melds, target)
+      Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(fixed_melds, target)
     end
 
-    def count_red_dora(manzu:, pinzu:, souzu:, melds: 0)
+    def count_red_dora(manzu:, pinzu:, souzu:, fixed_melds: 0)
       total = Hand.red_dora_count(manzu) + Hand.red_dora_count(pinzu) + Hand.red_dora_count(souzu)
-      meld_total = Hand.meld_count(melds)
+      meld_total = Hand.meld_count(fixed_melds)
       index = 0
       while index < meld_total
-        total += Hand.meld_red_count(Hand.meld_slot(melds, index))
+        total += Hand.meld_red_count(Hand.meld_slot(fixed_melds, index))
         index += 1
       end
       total
@@ -424,13 +424,13 @@ module PaiCalc
     # --- Primary Scoring Entry Points (0-alloc) ---
 
     # Evaluates the winning hand and returns a packed 53-bit score Fixnum (0 if invalid or no yaku).
-    def evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, melds: 0)
-      resolve_best_hand(manzu, pinzu, souzu, zihai, melds, win_tile, context, RESULT_MODE_SCORE)
+    def evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, fixed_melds: 0)
+      resolve_best_hand(manzu, pinzu, souzu, zihai, fixed_melds, win_tile, context, RESULT_MODE_SCORE)
     end
 
     # Evaluates the winning hand and returns the 45-bit Yaku bitmask for the best interpretation.
-    def yaku_mask(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, melds: 0)
-      resolve_best_hand(manzu, pinzu, souzu, zihai, melds, win_tile, context, RESULT_MODE_YAKU)
+    def yaku_mask(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, fixed_melds: 0)
+      resolve_best_hand(manzu, pinzu, souzu, zihai, fixed_melds, win_tile, context, RESULT_MODE_YAKU)
     end
 
     # Boundary helper (NOT hot-path): returns Array of Japanese yaku names for a yaku_mask.
@@ -446,26 +446,26 @@ module PaiCalc
     # Private Stage 1: Hand Form Dispatch (Kokushi / Chiitoitsu / Regular)
     # =========================================================================
 
-    def resolve_best_hand(m, p, s, z, melds, win_tile, context, result_mode)
+    def resolve_best_hand(m, p, s, z, fixed_melds, win_tile, context, result_mode)
       unless (context & CONTEXT_SANMA).zero?
         Sanma.validate_manzu!(m)
-        Sanma.validate_melds!(melds)
+        Sanma.validate_melds!(fixed_melds)
       end
 
       invalid_win_tile = (win_tile < 0) || (win_tile >= TILE_KIND_COUNT)
       return 0 if invalid_win_tile
       return 0 if Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id: win_tile).zero?
 
-      fixed_meld_count = Hand.meld_count(melds)
-      forms = Shanten.agari_forms(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds: fixed_meld_count)
+      fixed_meld_count = Hand.meld_count(fixed_melds)
+      forms = Shanten.agari_forms(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_meld_count:)
       return 0 if forms.zero?
 
-      scoring_context = build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
+      scoring_context = build_scoring_context(m, p, s, z, fixed_melds, win_tile, context, fixed_meld_count)
 
       # 1. Kokushi Musou (closed only, mutually exclusive with regular & chiitoitsu)
       return evaluate_kokushi(m, p, s, z, scoring_context, result_mode) if (forms & AGARI_KOKUSHI) != 0
 
-      all_tiles_mask = build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
+      all_tiles_mask = build_all_tiles_mask(m, p, s, z, fixed_melds, fixed_meld_count)
       best_score = 0
       best_yaku = 0
 
@@ -484,7 +484,7 @@ module PaiCalc
 
       # 3. Regular Hand (4 melds + 1 head) — bounded 3-suit search, zero-alloc
       if (forms & AGARI_REGULAR) != 0
-        base_melds = pack_fixed_melds(melds, fixed_meld_count)
+        base_melds = pack_fixed_melds(fixed_melds, fixed_meld_count)
         regular_result = evaluate_regular_hand(
           m, p, s, z, base_melds, all_tiles_mask, scoring_context, score_rank(best_score), result_mode
         )
@@ -495,9 +495,9 @@ module PaiCalc
     end
     private_class_method :resolve_best_hand
 
-    def build_scoring_context(m, p, s, z, melds, win_tile, context, fixed_meld_count)
+    def build_scoring_context(m, p, s, z, fixed_melds, win_tile, context, fixed_meld_count)
       raw_dora_total = ((context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK) +
-                       count_red_dora(manzu: m, pinzu: p, souzu: s, melds:)
+                       count_red_dora(manzu: m, pinzu: p, souzu: s, fixed_melds:)
       dora_total = clamp_upper(raw_dora_total, CONTEXT_DORA_MASK)
       chuuren_grade =
         if fixed_meld_count.zero?
@@ -505,7 +505,7 @@ module PaiCalc
         else
           CHUUREN_NONE
         end
-      menzen_bit = Hand.menzen?(melds) ? SCORING_MENZEN_BIT : 0
+      menzen_bit = Hand.menzen?(fixed_melds) ? SCORING_MENZEN_BIT : 0
 
       cleared_dora = context & ~(CONTEXT_DORA_MASK << CONTEXT_DORA_SHIFT)
       cleared_dora |
@@ -1373,11 +1373,11 @@ module PaiCalc
     end
     private_class_method :yakuhai_tile?
 
-    def build_all_tiles_mask(m, p, s, z, melds, fixed_meld_count)
+    def build_all_tiles_mask(m, p, s, z, fixed_melds, fixed_meld_count)
       mask = Hand.present_mask(manzu: m, pinzu: p, souzu: s, zihai: z)
       index = 0
       while index < fixed_meld_count
-        slot = Hand.meld_slot(melds, index)
+        slot = Hand.meld_slot(fixed_melds, index)
         base = Hand.meld_base_tile(slot)
         meld_type = Hand.meld_type(slot)
         meld_tiles =
@@ -1393,11 +1393,11 @@ module PaiCalc
     end
     private_class_method :build_all_tiles_mask
 
-    def pack_fixed_melds(melds, fixed_meld_count)
+    def pack_fixed_melds(fixed_melds, fixed_meld_count)
       packed = 0
       index = 0
       while index < fixed_meld_count
-        slot = Hand.meld_slot(melds, index)
+        slot = Hand.meld_slot(fixed_melds, index)
         base = Hand.meld_base_tile(slot)
         packed_type =
           case Hand.meld_type(slot)

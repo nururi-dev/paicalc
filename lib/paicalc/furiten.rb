@@ -47,13 +47,13 @@ module PaiCalc
     end
 
     # Full Ron eligibility predicate (winning tile in waits AND not furiten).
-    # `melds` accepts either a 56-bit packed `melds` Fixnum or a plain meld count (0..4).
+    # Pass either `fixed_melds:` or `fixed_meld_count:`, as in Waits.
     # Note: Yaku existence (1-han minimum) is evaluated by Scoring.
     def can_ron?(
       manzu:, pinzu:, souzu:, zihai:, win_tile:, discards_mask:,
-      melds: 0, turn_river_mask: EMPTY_RIVER, post_riichi_river_mask: EMPTY_RIVER
+      fixed_melds: 0, fixed_meld_count: 0, turn_river_mask: EMPTY_RIVER, post_riichi_river_mask: EMPTY_RIVER
     )
-      waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds:)
+      waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, fixed_meld_count:)
       return false unless waits.anybits?(1 << win_tile)
 
       !furiten?(waits_mask: waits, discards_mask:, turn_river_mask:, post_riichi_river_mask:)

@@ -165,14 +165,14 @@ module PaiCalc
 
     # --- Hot-path Packed Melds Operations (0-alloc Fixnum arithmetic) ---
 
-    def add_meld(type:, base_tile:, melds: 0, red_count: 0, from_seat: SEAT_JICHA)
-      count = meld_count(melds)
+    def add_meld(type:, base_tile:, fixed_melds: 0, red_count: 0, from_seat: SEAT_JICHA)
+      count = meld_count(fixed_melds)
       slot = (base_tile & MELD_BASE_MASK) |
              ((type & MELD_TYPE_MASK) << MELD_TYPE_SHIFT) |
              ((red_count & MELD_RED_MASK) << MELD_RED_SHIFT) |
              ((from_seat & MELD_SEAT_MASK) << MELD_SEAT_SHIFT)
 
-      updated = melds | (slot << (count * MELD_SLOT_BITS))
+      updated = fixed_melds | (slot << (count * MELD_SLOT_BITS))
       cleared_count = updated & ~(MELD_COUNT_MASK << MELD_COUNT_SHIFT)
       result = cleared_count | ((count + 1) << MELD_COUNT_SHIFT)
       result |= MELD_OPEN_BIT if type != MELD_CLOSED_QUAD

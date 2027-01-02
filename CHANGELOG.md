@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The lookup tables take 4.4 MB instead of 16 MB, in memory and in the on-disk cache. A cached `PaiCalc.boot!` takes about 1.4 ms instead of about 22 ms.
 - `Waits` queries on a closed agari hand no longer depend on which suits it uses: every tile in the hand can be discarded, and there are no waits. `Waits` is meant for hands that are not complete yet, and the answer used to differ for hands without manzu. ([#1](https://github.com/nururi-dev/paicalc/issues/1))
 - `Shanten.regular` and `Shanten.calculate` return -1 for a complete hand with extra tiles, whichever suits it uses.
+- **Breaking:** a keyword now takes only one kind of value, so the `melds:` keyword is gone and the old names raise `ArgumentError`.
+  - `fixed_melds:` takes the melds that `Hand.add_meld` returns. It replaces `melds:` in `Hand.add_meld`, `Waits`, `Furiten.can_ron?`, and `Scoring`.
+  - `fixed_meld_count:` takes the number of melds (0 to 4). It replaces `fixed_melds:` in `Shanten`, and a number passed as `melds:` to `Waits` or `Furiten.can_ron?`.
+  - `Waits` queries and `Furiten.can_ron?` take one of the two, and raise `ArgumentError` for both. `Waits.acceptances` takes only `fixed_melds:`, because a number does not say which tiles are gone. It used to ignore a number and return too many tiles.
 - The discard rows that the `paicalc` command prints no longer start with `打`: `打 5p  -> 31 tiles` is now `5p -> 31 tiles`.
 
 ### Removed

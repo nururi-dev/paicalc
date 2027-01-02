@@ -133,57 +133,78 @@ class WaitsAndFuritenTest < Minitest::Test
     # 13m 123456p 11s + own closed quad [2222m]: 2m is completely exhausted -> noten (no wait, cannot ron)
     manzu, pinzu, souzu, zihai = Hand.parse("13m123456p11s")
     closed_quad_2m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::M2)
-    assert_equal 0, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
-    refute Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
-    assert_equal 0, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
+    assert_equal 0, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
+    refute Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
+    assert_equal 0, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
     refute Furiten.can_ron?(
-      manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m, win_tile: Tile::M2, discards_mask: Furiten::EMPTY_RIVER
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m, win_tile: Tile::M2, discards_mask: Furiten::EMPTY_RIVER
     )
 
-    # Plain meld count (1) without packed melds retains backwards-compatible LUT-only behavior
-    assert_equal "2m", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: 1))
+    # The number of melds does not say that they hold all four 2m, so 2m stays a wait
+    assert_equal "2m", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 1))
+    assert Furiten.can_ron?(
+      manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 1, win_tile: Tile::M2, discards_mask: Furiten::EMPTY_RIVER
+    )
 
     # 2m 123456p 111s + own Pon [222m]: 1 copy in standing tiles + 3 in own Pon = 4 copies -> noten
     manzu, pinzu, souzu, zihai = Hand.parse("2m123456p111s")
     pon_2m = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M2, from_seat: Hand::SEAT_SHIMOCHA)
-    assert_equal 0, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: pon_2m)
-    refute Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: pon_2m)
-    refute Furiten.can_ron?(manzu:, pinzu:, souzu:, zihai:, melds: pon_2m, win_tile: Tile::M2, discards_mask: Furiten::EMPTY_RIVER)
+    assert_equal 0, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_2m)
+    refute Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_2m)
+    refute Furiten.can_ron?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_2m, win_tile: Tile::M2, discards_mask: Furiten::EMPTY_RIVER)
+  end
+
+  def test_fixed_melds_and_their_count_cannot_be_passed_together
+    manzu, pinzu, souzu, zihai = Hand.parse("234m456p678s5s")
+    pon = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON)
+
+    [1, 2].each do |fixed_meld_count|
+      arguments = { manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon, fixed_meld_count: }
+      %i[waits_mask tenpai? effective_tiles_mask tenpai_discards_mask best_discards_mask].each do |query|
+        error = assert_raises(ArgumentError, query.to_s) { Waits.public_send(query, **arguments) }
+        assert_includes error.message, "not both"
+      end
+      error =
+        assert_raises(ArgumentError) do
+          Furiten.can_ron?(**arguments, win_tile: Tile::S5, discards_mask: Furiten::EMPTY_RIVER)
+        end
+      assert_includes error.message, "not both"
+    end
   end
 
   def test_partial_exhaustion_and_multi_meld_combinations
     # 23m 123456p 11s + own closed quad [1111m]: 1m is exhausted, 4m remains a valid wait -> tenpai on 4m only
     manzu, pinzu, souzu, zihai = Hand.parse("23m123456p11s")
     closed_quad_1m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::M1)
-    waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_1m)
+    waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_1m)
     assert_equal "4m", Tile.format_mask(waits)
-    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_1m)
+    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_1m)
     refute Furiten.can_ron?(
-      manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_1m, win_tile: Tile::M1, discards_mask: Furiten::EMPTY_RIVER
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_1m, win_tile: Tile::M1, discards_mask: Furiten::EMPTY_RIVER
     )
     assert Furiten.can_ron?(
-      manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_1m, win_tile: Tile::M4, discards_mask: Furiten::EMPTY_RIVER
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_1m, win_tile: Tile::M4, discards_mask: Furiten::EMPTY_RIVER
     )
 
     # 23m 123456p 11s + own Pon [111m]: only 3 copies of 1m used -> both 1m (1 left) and 4m (4 left) valid
     pon_1m = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M1, from_seat: Hand::SEAT_SHIMOCHA)
-    waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: pon_1m)
+    waits = Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_1m)
     assert_equal "14m", Tile.format_mask(waits)
-    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: pon_1m)
-    assert_equal 5, Waits.acceptances(mask: waits, manzu:, pinzu:, souzu:, zihai:, melds: pon_1m)
+    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_1m)
+    assert_equal 5, Waits.acceptances(mask: waits, manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_1m)
 
     # 11m 234p 11z + two open Chiis [123m], [123m]: 2 copies of 1m in hand + 2 in chiis = 4 -> 1z wait only
     manzu, pinzu, souzu, zihai = Hand.parse("11m234p11z")
     double_chii = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::M1, from_seat: Hand::SEAT_KAMICHA)
-    double_chii = Hand.add_meld(melds: double_chii, type: Hand::MELD_CHII, base_tile: Tile::M1, from_seat: Hand::SEAT_KAMICHA)
-    assert_equal "1z", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: double_chii))
-    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: double_chii)
+    double_chii = Hand.add_meld(fixed_melds: double_chii, type: Hand::MELD_CHII, base_tile: Tile::M1, from_seat: Hand::SEAT_KAMICHA)
+    assert_equal "1z", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: double_chii))
+    assert Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: double_chii)
 
     # Iishanten effective tiles exclude tiles exhausted by own melds
     # (2m excluded from 13m 123456p 19s + closed quad 2222m)
     manzu, pinzu, souzu, zihai = Hand.parse("13m123456p19s")
     closed_quad_2m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::M2)
-    effective_tiles = Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
+    effective_tiles = Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
     assert_equal "19s", Tile.format_mask(effective_tiles)
   end
 
@@ -193,20 +214,22 @@ class WaitsAndFuritenTest < Minitest::Test
     #   discard 1m -> 34m waiting on 5m (valid tenpai)
     manzu, pinzu, souzu, zihai = Hand.parse("134m123456p11s")
     closed_quad_2m = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::M2)
-    tenpai_discards = Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
+    tenpai_discards = Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
     assert_equal "1m", Tile.format_mask(tenpai_discards)
-    assert_equal "1m", Tile.format_mask(Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m))
+    best_discards = Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
+    assert_equal "1m", Tile.format_mask(best_discards)
 
     # 123m 456p 789s 12z + Pon [111z]:
     #   discard 2z -> 1z tanki exhausted by 1z in hand + Pon 1z (NOT tenpai)
     #   discard 1z -> 2z tanki (valid tenpai)
     manzu, pinzu, souzu, zihai = Hand.parse("123m456p789s12z")
     pon_east = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::EAST, from_seat: Hand::SEAT_SHIMOCHA)
-    assert_equal "1z", Tile.format_mask(Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: pon_east))
+    tenpai_discards = Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon_east)
+    assert_equal "1z", Tile.format_mask(tenpai_discards)
 
     # 13m 123456p 11s 7z + closed quad [2222m]: no discard achieves a genuine tenpai
     manzu, pinzu, souzu, zihai = Hand.parse("13m123456p11s7z")
-    assert_equal 0, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m)
+    assert_equal 0, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m)
   end
 
   def test_karaten_empty_wall_from_opponents_remains_tenpai
@@ -222,8 +245,8 @@ class WaitsAndFuritenTest < Minitest::Test
   def test_empty_suit_effective_tiles_and_special_hand_edge_cases
     # 1111m + 3 fixed melds (required_melds == 1): drawing ANY tile in empty p/s/z (or 2m..9m) reaches tenpai
     manzu, pinzu, souzu, zihai = Hand.parse("1111m")
-    assert_equal 1, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 3)
-    effective_tiles = Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 3)
+    assert_equal 1, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 3)
+    effective_tiles = Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 3)
     assert_equal 33, Waits.popcount(effective_tiles)
     assert_equal((1 << 34) - 1 - (1 << Tile::M1), effective_tiles)
 
@@ -235,15 +258,16 @@ class WaitsAndFuritenTest < Minitest::Test
 
     # 4 fixed melds (required_melds == 0): head-only waits & discards
     manzu, pinzu, souzu, zihai = Hand.parse("5m")
-    assert_equal "5m", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: 4))
-    assert_equal "5m", Tile.format_mask(Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 4))
+    assert_equal "5m", Tile.format_mask(Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4))
+    assert_equal "5m", Tile.format_mask(Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4))
 
     manzu, pinzu, souzu, zihai = Hand.parse("55m")
-    assert_equal "5m", Tile.format_mask(Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 4))
-    assert_equal "5m", Tile.format_mask(Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 4))
+    assert_equal "5m", Tile.format_mask(Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4))
+    assert_equal "5m", Tile.format_mask(Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4))
 
     manzu, pinzu, souzu, zihai = Hand.parse("5m6p")
-    assert_equal "5m6p", Tile.format_mask(Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 4))
+    tenpai_discards = Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4)
+    assert_equal "5m6p", Tile.format_mask(tenpai_discards)
 
     # Ambiguous Ryanpeikou + Chiitoitsu tenpai: 223344m 4556677p -> 4p (regular & chiitoitsu) + 7p (regular)
     manzu, pinzu, souzu, zihai = Hand.parse("223344m4556677p")
@@ -273,19 +297,19 @@ class WaitsAndFuritenTest < Minitest::Test
 
       if drawn_hand
         assert_equal bruteforce_discards_for_target(manzu, pinzu, souzu, zihai, meld_count, 0),
-                     Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: meld_count),
+                     Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
                      "tenpai_discards mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
-        current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count)
+        current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
         target = current.negative? ? 0 : current
         assert_equal bruteforce_discards_for_target(manzu, pinzu, souzu, zihai, meld_count, target),
-                     Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: meld_count),
+                     Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
                      "best_discards mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
       else
         assert_equal bruteforce_waits(manzu, pinzu, souzu, zihai, meld_count),
-                     Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: meld_count),
+                     Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
                      "waits_mask mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
         assert_equal bruteforce_effective_tiles(manzu, pinzu, souzu, zihai, meld_count),
-                     Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: meld_count),
+                     Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count),
                      "effective_tiles_mask mismatch on trial #{trial} (#{formatted}, melds=#{meld_count})"
       end
     end
@@ -296,16 +320,17 @@ class WaitsAndFuritenTest < Minitest::Test
 
     500.times do |trial|
       meld_count = trial % 5
-      manzu, pinzu, souzu, zihai, packed_melds = random_tenpai_hand(rng, meld_count)
+      manzu, pinzu, souzu, zihai, fixed_melds = random_tenpai_hand(rng, meld_count)
 
-      [meld_count, packed_melds].uniq.each do |melds|
-        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, melds=#{melds})"
+      [{ fixed_meld_count: meld_count }, { fixed_melds: }].each do |melds_keyword|
+        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, #{melds_keyword})"
         expected = bruteforce_waits(manzu, pinzu, souzu, zihai, meld_count)
-        expected &= ~exhausted_by_melds(manzu, pinzu, souzu, zihai, melds)
+        known_melds = melds_keyword.fetch(:fixed_melds, 0)
+        expected &= ~exhausted_by_melds(manzu, pinzu, souzu, zihai, known_melds)
 
         refute_equal 0, expected, message
-        assert_equal expected, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
-        assert_equal expected, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+        assert_equal expected, Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, **melds_keyword), message
+        assert_equal expected, Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, **melds_keyword), message
       end
     end
   end
@@ -315,17 +340,18 @@ class WaitsAndFuritenTest < Minitest::Test
 
     500.times do |trial|
       meld_count = trial % 5
-      *hand, packed_melds = random_tenpai_hand(rng, meld_count)
-      drawn_tile = random_live_tile(rng, hand, packed_melds)
+      *hand, fixed_melds = random_tenpai_hand(rng, meld_count)
+      drawn_tile = random_live_tile(rng, hand, fixed_melds)
       manzu, pinzu, souzu, zihai = add_tile_to_hand(*hand, drawn_tile)
 
-      [meld_count, packed_melds].uniq.each do |melds|
-        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, melds=#{melds})"
-        expected = bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, melds)
+      [{ fixed_meld_count: meld_count }, { fixed_melds: }].each do |melds_keyword|
+        message = "trial #{trial} (#{Hand.format(manzu:, pinzu:, souzu:, zihai:)}, #{melds_keyword})"
+        known_melds = melds_keyword.fetch(:fixed_melds, 0)
+        expected = bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, known_melds)
 
         refute_equal 0, expected & (1 << drawn_tile), message
-        assert_equal expected, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
-        assert_equal expected, Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds:), message
+        assert_equal expected, Waits.tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, **melds_keyword), message
+        assert_equal expected, Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, **melds_keyword), message
       end
     end
   end
@@ -343,11 +369,11 @@ class WaitsAndFuritenTest < Minitest::Test
 
       closed = [head, head, *melds.drop(meld_count).flat_map(&:last)]
       closed.delete_at(rng.rand(closed.size))
-      packed_melds =
+      fixed_melds =
         melds.take(meld_count).reduce(0) do |packed, (type, tiles)|
-          Hand.add_meld(melds: packed, type:, base_tile: tiles.first)
+          Hand.add_meld(fixed_melds: packed, type:, base_tile: tiles.first)
         end
-      return [*closed.reduce([0, 0, 0, 0]) { |hand, tile_id| add_tile_to_hand(*hand, tile_id) }, packed_melds]
+      return [*closed.reduce([0, 0, 0, 0]) { |hand, tile_id| add_tile_to_hand(*hand, tile_id) }, fixed_melds]
     end
   end
 
@@ -362,32 +388,32 @@ class WaitsAndFuritenTest < Minitest::Test
 
   def random_tile(rng, suit) = (suit * 9) + rng.rand((suit == 3) ? 7 : 9)
 
-  def random_live_tile(rng, hand, packed_melds)
+  def random_live_tile(rng, hand, fixed_melds)
     manzu, pinzu, souzu, zihai = hand
     live_tiles =
       34.times.select do |tile_id|
         closed_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
-        (closed_copies + Hand.meld_tile_count(packed_melds, tile_id)) < 4
+        (closed_copies + Hand.meld_tile_count(fixed_melds, tile_id)) < 4
       end
     live_tiles.sample(random: rng)
   end
 
-  def bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, melds)
+  def bruteforce_tenpai_discards(manzu, pinzu, souzu, zihai, meld_count, fixed_melds)
     34.times.sum do |tile_id|
       next 0 if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:).zero?
 
       kept = remove_tile_from_hand(manzu, pinzu, souzu, zihai, tile_id)
-      live_waits = bruteforce_waits(*kept, meld_count) & ~exhausted_by_melds(*kept, melds)
+      live_waits = bruteforce_waits(*kept, meld_count) & ~exhausted_by_melds(*kept, fixed_melds)
       live_waits.zero? ? 0 : (1 << tile_id)
     end
   end
 
-  def exhausted_by_melds(manzu, pinzu, souzu, zihai, melds)
-    return 0 if melds <= 4
+  def exhausted_by_melds(manzu, pinzu, souzu, zihai, fixed_melds)
+    return 0 if fixed_melds.zero?
 
     34.times.sum do |tile_id|
-      copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) + Hand.meld_tile_count(melds, tile_id)
-      (copies >= 4) ? (1 << tile_id) : 0
+      closed_copies = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
+      (closed_copies + Hand.meld_tile_count(fixed_melds, tile_id) >= 4) ? (1 << tile_id) : 0
     end
   end
 
@@ -410,13 +436,13 @@ class WaitsAndFuritenTest < Minitest::Test
   end
 
   def bruteforce_waits(manzu, pinzu, souzu, zihai, meld_count)
-    return 0 unless Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count).zero?
+    return 0 unless Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count).zero?
 
     bruteforce_add_for_target(manzu, pinzu, souzu, zihai, meld_count, -1)
   end
 
   def bruteforce_effective_tiles(manzu, pinzu, souzu, zihai, meld_count)
-    current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count)
+    current = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
     return 0 if current.negative?
 
     bruteforce_add_for_target(manzu, pinzu, souzu, zihai, meld_count, current - 1)
@@ -428,7 +454,7 @@ class WaitsAndFuritenTest < Minitest::Test
       next if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) >= 4
 
       nm, np, ns, nz = add_tile_to_hand(manzu, pinzu, souzu, zihai, tile_id)
-      if Shanten.calculate(manzu: nm, pinzu: np, souzu: ns, zihai: nz, fixed_melds: meld_count) == target
+      if Shanten.calculate(manzu: nm, pinzu: np, souzu: ns, zihai: nz, fixed_meld_count: meld_count) == target
         mask |= (1 << tile_id)
       end
     end
@@ -441,7 +467,7 @@ class WaitsAndFuritenTest < Minitest::Test
       next if Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:).zero?
 
       nm, np, ns, nz = remove_tile_from_hand(manzu, pinzu, souzu, zihai, tile_id)
-      if Shanten.calculate(manzu: nm, pinzu: np, souzu: ns, zihai: nz, fixed_melds: meld_count) == target
+      if Shanten.calculate(manzu: nm, pinzu: np, souzu: ns, zihai: nz, fixed_meld_count: meld_count) == target
         mask |= (1 << tile_id)
       end
     end

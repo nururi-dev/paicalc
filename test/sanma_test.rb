@@ -80,7 +80,7 @@ class SanmaTest < Minitest::Test
     assert_equal "147m", Tile.format_mask(Waits.waits_mask(**hand))
     assert Waits.tenpai?(**hand)
     assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn))
-    assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn_with_meld, melds: meld))
+    assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn_with_meld, fixed_melds: meld))
     assert Furiten.can_ron?(**hand, win_tile: Tile::M4, discards_mask: 0)
   end
 
@@ -90,7 +90,7 @@ class SanmaTest < Minitest::Test
     (Tile::M2..Tile::M8).each do |tile|
       name = Tile.name(tile)
       hand = suits("#{name}19m123456p11s11z")
-      pon = Hand.add_meld(melds: EAST_PON, type: Hand::MELD_PON, base_tile: tile)
+      pon = Hand.add_meld(fixed_melds: EAST_PON, type: Hand::MELD_PON, base_tile: tile)
       assert_sanma_rejects("no #{name}: correct the tile", calls_with_hand(hand), calls_with_melds(pon))
     end
 
@@ -100,7 +100,7 @@ class SanmaTest < Minitest::Test
 
   def test_chii_raises_in_sanma_only
     chii = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::P1)
-    second_chii = Hand.add_meld(melds: EAST_PON, type: Hand::MELD_CHII, base_tile: Tile::S7)
+    second_chii = Hand.add_meld(fixed_melds: EAST_PON, type: Hand::MELD_CHII, base_tile: Tile::S7)
     assert_sanma_rejects("no chii: correct the meld", calls_with_melds(chii), calls_with_melds(second_chii))
   end
 
@@ -146,10 +146,10 @@ class SanmaTest < Minitest::Test
       meld_count = trial % 5
       # Every other wall is small, so those hands hold many 1m and 9m, up to all four copies.
       wall = trial.even? ? WALL : MANZU + WALL.sample(16, random: rng)
-      melds, meld_tiles = random_melds(rng, meld_count)
+      fixed_melds, meld_tiles = random_melds(rng, meld_count)
       closed = draw(wall.shuffle(random: rng), meld_tiles, (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
 
-      assert_matches_bruteforce(closed, meld_count, melds, meld_tiles)
+      assert_matches_bruteforce(closed, meld_count, { fixed_melds: }, meld_tiles)
       assert_matches_bruteforce(closed, meld_count) if meld_count.positive?
     end
   end
@@ -181,8 +181,8 @@ class SanmaTest < Minitest::Test
     assert_equal 2, Scoring.count_dora(**hand, dora_indicator: Tile::M1, players: :three)
     assert_equal 0, Scoring.count_dora(**hand, dora_indicator: Tile::M1, players: :four)
 
-    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M9)
-    assert_equal 3, Scoring.count_dora(**suits("123456p11s"), dora_indicator: Tile::M1, melds:, players: :three)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M9)
+    assert_equal 3, Scoring.count_dora(**suits("123456p11s"), dora_indicator: Tile::M1, fixed_melds:, players: :three)
   end
 
   # --- Points ---
@@ -239,12 +239,15 @@ class SanmaTest < Minitest::Test
   def test_context_fields_do_not_overlap_at_their_limits
     # North is the last wind, and red dragon the last tile, so every field below is at its limit.
     quads = [Tile::P1, Tile::S1, Tile::WHITE_DRAGON, Tile::GREEN_DRAGON]
-    melds = quads.reduce(0) { |melds, base_tile| Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile:) }
+    fixed_melds =
+      quads.reduce(0) do |packed, base_tile|
+        Hand.add_meld(fixed_melds: packed, type: Hand::MELD_CLOSED_QUAD, base_tile:)
+      end
     context = Scoring.pack_context(
       win_conditions: Scoring::CONTEXT_TSUMO, round_wind: Scoring::WIND_NORTH, seat_wind: Scoring::WIND_NORTH,
       dora_count: 63, honba: 255, players: :three
     )
-    result = Scoring.evaluate(**suits("77z"), melds:, win_tile: Tile::RED_DRAGON, context:)
+    result = Scoring.evaluate(**suits("77z"), fixed_melds:, win_tile: Tile::RED_DRAGON, context:)
     assert_equal 2, Scoring.yakuman_count(result) # suukantsu + suuankou tanki
     assert_equal [32_000 + 25_500, 16_000 + 25_500, 48_000 + 51_000], payments(result)
   end
@@ -289,15 +292,15 @@ class SanmaTest < Minitest::Test
     end
   end
 
-  def calls_with_melds(melds, hand = suits("234678s1155z"))
+  def calls_with_melds(fixed_melds, hand = suits("234678s1155z"))
     lambda do |players|
       context = Scoring.pack_context(players:)
       {
-        effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, melds:, players:) },
-        best_discards_mask: -> { Waits.best_discards_mask(**hand, melds:, players:) },
-        count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, melds:, players:) },
-        evaluate: -> { Scoring.evaluate(**hand, win_tile: Tile::S2, context:, melds:) },
-        yaku_mask: -> { Scoring.yaku_mask(**hand, win_tile: Tile::S2, context:, melds:) }
+        effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, fixed_melds:, players:) },
+        best_discards_mask: -> { Waits.best_discards_mask(**hand, fixed_melds:, players:) },
+        count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, fixed_melds:, players:) },
+        evaluate: -> { Scoring.evaluate(**hand, win_tile: Tile::S2, context:, fixed_melds:) },
+        yaku_mask: -> { Scoring.yaku_mask(**hand, win_tile: Tile::S2, context:, fixed_melds:) }
       }
     end
   end
@@ -346,30 +349,31 @@ class SanmaTest < Minitest::Test
       meld_tiles = melds.flat_map(&:last)
       next if meld_tiles.tally.values.any? { |copies| copies > 4 }
 
-      packed = melds.reduce(0) { |melds, (type, tiles)| Hand.add_meld(melds:, type:, base_tile: tiles.first) }
-      return [packed, meld_tiles]
+      fixed_melds =
+        melds.reduce(0) { |packed, (type, tiles)| Hand.add_meld(fixed_melds: packed, type:, base_tile: tiles.first) }
+      return [fixed_melds, meld_tiles]
     end
   end
 
-  def assert_matches_bruteforce(closed, meld_count, melds = meld_count, meld_tiles = [])
+  def assert_matches_bruteforce(closed, meld_count, melds_keyword = { fixed_meld_count: meld_count }, meld_tiles = [])
     counts = tally(closed)
     meld_counts = tally(meld_tiles)
     hand = suits_from(closed)
-    message = "#{Hand.format(**hand)}, melds=#{melds}"
+    message = "#{Hand.format(**hand)}, #{melds_keyword}"
 
     assert_equal @oracle.shanten(counts, meld_count),
-                 Shanten.calculate(**hand, fixed_melds: meld_count, players: :three), message
+                 Shanten.calculate(**hand, fixed_meld_count: meld_count, players: :three), message
     assert_equal @oracle.regular(counts, meld_count),
-                 Shanten.regular(**hand, fixed_melds: meld_count, players: :three), message
+                 Shanten.regular(**hand, fixed_meld_count: meld_count, players: :three), message
     assert_tiles @oracle.effective_tiles(counts, meld_count, meld_counts),
-                 Waits.effective_tiles_mask(**hand, melds:, players: :three), message
-    assert_tiles @oracle.waits(counts, meld_count, meld_counts), Waits.waits_mask(**hand, melds:), message
+                 Waits.effective_tiles_mask(**hand, **melds_keyword, players: :three), message
+    assert_tiles @oracle.waits(counts, meld_count, meld_counts), Waits.waits_mask(**hand, **melds_keyword), message
     return unless closed.size % 3 == 2
 
     assert_tiles @oracle.best_discards(counts, meld_count, meld_counts),
-                 Waits.best_discards_mask(**hand, melds:, players: :three), message
+                 Waits.best_discards_mask(**hand, **melds_keyword, players: :three), message
     assert_tiles @oracle.tenpai_discards(counts, meld_count, meld_counts),
-                 Waits.tenpai_discards_mask(**hand, melds:), message
+                 Waits.tenpai_discards_mask(**hand, **melds_keyword), message
   end
 
   def assert_tiles(expected_kinds, mask, message)

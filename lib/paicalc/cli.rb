@@ -32,13 +32,13 @@ module PaiCalc
       hands = collect_hands(argv)
       return print_usage if hands.empty?
 
-      packed_melds, meld_labels = parse_melds_options(options)
+      fixed_melds, meld_labels = parse_melds_options(options)
       boot_elapsed = measure_boot(cache: options[:cache], players: options[:players])
       boot_source = LUT.loaded_from_cache? ? "cache" : "built"
       hands.each_with_index do |mpsz, index|
         puts if index.positive?
         boot_label = index.zero? ? "#{format_duration(boot_elapsed)}/#{boot_source}" : "in-memory"
-        inspect_hand(mpsz, packed_melds, meld_labels, boot_label)
+        inspect_hand(mpsz, fixed_melds, meld_labels, boot_label)
       end
     rescue OptionParser::ParseError, ArgumentError, EncodingError => e
       warn "Error: #{e.message}"
@@ -97,18 +97,18 @@ module PaiCalc
       total_melds = open_tokens.size + closed_tokens.size
       fail ArgumentError, "total melds must be at most #{MAX_MELDS}" if total_melds > MAX_MELDS
 
-      packed_melds = 0
+      fixed_melds = 0
       open_tokens.each do |token|
         type, base_tile, red_count = parse_open_meld_token(token)
         reject_sanma_chii!(token) if (type == Hand::MELD_CHII) && (options[:players] == :three)
-        packed_melds = Hand.add_meld(melds: packed_melds, type:, base_tile:, red_count:)
+        fixed_melds = Hand.add_meld(fixed_melds:, type:, base_tile:, red_count:)
       end
       closed_tokens.each do |token|
         base_tile, red_count = parse_closed_meld_token(token)
-        packed_melds = Hand.add_meld(melds: packed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile:, red_count:)
+        fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_CLOSED_QUAD, base_tile:, red_count:)
       end
 
-      [packed_melds, build_meld_labels(open_tokens, closed_tokens)]
+      [fixed_melds, build_meld_labels(open_tokens, closed_tokens)]
     end
     private_class_method :parse_melds_options
 
@@ -220,16 +220,16 @@ module PaiCalc
     end
     private_class_method :format_duration
 
-    def inspect_hand(mpsz, packed_melds, meld_labels, boot_label)
+    def inspect_hand(mpsz, fixed_melds, meld_labels, boot_label)
       calc_started_at = monotonic_now
       manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
       total_tiles = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
-      meld_count = Hand.meld_count(packed_melds)
-      validate_sanma_hand!(manzu, packed_melds) if PaiCalc.players == :three
-      validate_combined_hand!(manzu, pinzu, souzu, zihai, total_tiles, packed_melds, meld_count)
-      shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count)
+      meld_count = Hand.meld_count(fixed_melds)
+      validate_sanma_hand!(manzu, fixed_melds) if PaiCalc.players == :three
+      validate_combined_hand!(manzu, pinzu, souzu, zihai, total_tiles, fixed_melds, meld_count)
+      shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
       shanten_text = format_shanten(manzu, pinzu, souzu, zihai, meld_count, shanten)
-      detail_lines = build_detail_lines(manzu, pinzu, souzu, zihai, packed_melds, total_tiles, shanten)
+      detail_lines = build_detail_lines(manzu, pinzu, souzu, zihai, fixed_melds, total_tiles, shanten)
       calc_elapsed = monotonic_now - calc_started_at
 
       tile_noun = noun_for_count(total_tiles, "tile", "tiles")
@@ -241,16 +241,16 @@ module PaiCalc
     end
     private_class_method :inspect_hand
 
-    def validate_sanma_hand!(manzu, packed_melds)
+    def validate_sanma_hand!(manzu, fixed_melds)
       (Tile::M2..Tile::M8).each do |tile_id|
-        copies = Hand.tile_count(manzu, tile_id) + Hand.meld_tile_count(packed_melds, tile_id)
+        copies = Hand.tile_count(manzu, tile_id) + Hand.meld_tile_count(fixed_melds, tile_id)
         fail ArgumentError, "sanma has no #{Tile.name(tile_id)}: correct the tile, or drop --sanma" if copies.positive?
       end
     end
     private_class_method :validate_sanma_hand!
 
-    def validate_combined_hand!(m, p, s, z, total_tiles, packed_melds, meld_count)
-      return if packed_melds.zero?
+    def validate_combined_hand!(m, p, s, z, total_tiles, fixed_melds, meld_count)
+      return if fixed_melds.zero?
 
       if (total_tiles + (meld_count * TILES_PER_MELD)) > STANDARD_HAND_TILES
         meld_noun = noun_for_count(meld_count, "meld", "melds")
@@ -259,7 +259,7 @@ module PaiCalc
 
       Tile::TILE_KIND_COUNT.times do |tile_id|
         combined = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:) +
-                   Hand.meld_tile_count(packed_melds, tile_id)
+                   Hand.meld_tile_count(fixed_melds, tile_id)
         if combined > Hand::MAX_TILE_COPIES
           fail ArgumentError, "too many copies of #{Tile.name(tile_id)} (max #{Hand::MAX_TILE_COPIES})"
         end
@@ -267,14 +267,14 @@ module PaiCalc
     end
     private_class_method :validate_combined_hand!
 
-    def build_detail_lines(m, p, s, z, packed_melds, total_tiles, shanten)
+    def build_detail_lines(m, p, s, z, fixed_melds, total_tiles, shanten)
       return [] if shanten == AGARI
 
       tile_mod = total_tiles % TILES_PER_MELD
       if tile_mod == STANDING_TILES_DISCARD_MOD
-        discard_candidate_lines(m, p, s, z, packed_melds, shanten)
+        discard_candidate_lines(m, p, s, z, fixed_melds, shanten)
       elsif tile_mod == STANDING_TILES_TENPAI_MOD
-        [waits_or_effective_tiles_line(m, p, s, z, packed_melds, shanten)]
+        [waits_or_effective_tiles_line(m, p, s, z, fixed_melds, shanten)]
       else
         []
       end
@@ -297,14 +297,14 @@ module PaiCalc
     end
     private_class_method :format_shanten
 
-    def waits_or_effective_tiles_line(m, p, s, z, packed_melds, shanten)
+    def waits_or_effective_tiles_line(m, p, s, z, fixed_melds, shanten)
       mask =
         if shanten == TENPAI
-          Waits.waits_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
+          Waits.waits_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
         else
-          Waits.effective_tiles_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
+          Waits.effective_tiles_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
         end
-      acceptances = Waits.acceptances(mask:, manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
+      acceptances = Waits.acceptances(mask:, manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
       kind_count = Waits.popcount(mask)
       heading = (shanten == TENPAI) ? "Waits:" : "Effective tiles:"
       kind_noun = noun_for_count(kind_count, "kind", "kinds")
@@ -318,9 +318,9 @@ module PaiCalc
     end
     private_class_method :format_tile_mask
 
-    def discard_candidate_lines(m, p, s, z, packed_melds, shanten)
-      discards_mask = Waits.best_discards_mask(manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds)
-      rows = build_discard_rows(m, p, s, z, packed_melds, discards_mask)
+    def discard_candidate_lines(m, p, s, z, fixed_melds, shanten)
+      discards_mask = Waits.best_discards_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
+      rows = build_discard_rows(m, p, s, z, fixed_melds, discards_mask)
       heading = (shanten == TENPAI) ? "Tenpai discards:" : "Best discards:"
       lines = [heading]
       rows.each do |row|
@@ -337,20 +337,20 @@ module PaiCalc
     end
     private_class_method :noun_for_count
 
-    def build_discard_rows(m, p, s, z, packed_melds, discards_mask)
+    def build_discard_rows(m, p, s, z, fixed_melds, discards_mask)
       rows = []
       Tile::TILE_KIND_COUNT.times do |tile_id|
         next unless discards_mask.anybits?(1 << tile_id)
 
         next_m, next_p, next_s, next_z = remove_tile_by_id(m, p, s, z, tile_id)
         effective_tiles_mask = Waits.effective_tiles_mask(
-          manzu: next_m, pinzu: next_p, souzu: next_s, zihai: next_z, melds: packed_melds
+          manzu: next_m, pinzu: next_p, souzu: next_s, zihai: next_z, fixed_melds:
         )
         rows << {
           tile_id: tile_id,
           tile: Tile.name(tile_id),
           acceptances: Waits.acceptances(
-            mask: effective_tiles_mask, manzu: m, pinzu: p, souzu: s, zihai: z, melds: packed_melds
+            mask: effective_tiles_mask, manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:
           ),
           effective_tiles: format_tile_mask(effective_tiles_mask)
         }

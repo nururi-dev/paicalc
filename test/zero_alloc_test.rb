@@ -50,10 +50,10 @@ class ZeroAllocTest < Minitest::Test
       Hand.suit_index(updated_manzu)
       Hand.red_dora_count(updated_manzu)
       Hand.present_mask(manzu: updated_manzu, pinzu:, souzu:, zihai:)
-      melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA)
-      Hand.meld_count(melds)
-      Hand.meld_tile_count(melds, Tile::WHITE_DRAGON)
-      Hand.open_hand?(melds)
+      fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA)
+      Hand.meld_count(fixed_melds)
+      Hand.meld_tile_count(fixed_melds, Tile::WHITE_DRAGON)
+      Hand.open_hand?(fixed_melds)
     end
   end
 
@@ -73,7 +73,7 @@ class ZeroAllocTest < Minitest::Test
       Shanten.agari?(manzu:, pinzu:, souzu:, zihai:)
       Shanten.agari_forms(manzu:, pinzu:, souzu:, zihai:)
       Shanten.agari_forms(manzu: kokushi_m, pinzu: kokushi_p, souzu: kokushi_s, zihai: kokushi_z)
-      Shanten.agari_forms(manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z, fixed_melds: 1)
+      Shanten.agari_forms(manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z, fixed_meld_count: 1)
     end
   end
 
@@ -118,32 +118,32 @@ class ZeroAllocTest < Minitest::Test
     assert_zero_allocations("Waits & Furiten with packed melds") do
       waits_mask = Waits.waits_mask(
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Waits.tenpai?(
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Waits.effective_tiles_mask(
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Waits.tenpai_discards_mask(
         manzu: meld_discard_m, pinzu: meld_discard_p, souzu: meld_discard_s, zihai: meld_discard_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Waits.best_discards_mask(
         manzu: meld_discard_m, pinzu: meld_discard_p, souzu: meld_discard_s, zihai: meld_discard_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Waits.acceptances(
         mask: waits_mask,
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m
+        fixed_melds: closed_quad_2m
       )
       Furiten.can_ron?(
         manzu: meld_tenpai_m, pinzu: meld_tenpai_p, souzu: meld_tenpai_s, zihai: meld_tenpai_z,
-        melds: closed_quad_2m, win_tile: Tile::M4, discards_mask: discards
+        fixed_melds: closed_quad_2m, win_tile: Tile::M4, discards_mask: discards
       )
     end
   end
@@ -161,14 +161,16 @@ class ZeroAllocTest < Minitest::Test
     drawn_m, drawn_p, drawn_s, drawn_z = Hand.parse("19m24567p13468s12z")
     chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z = Hand.parse("1199m2288p337s15z")
     open_m, open_p, open_s, open_z = Hand.parse("19m2456p13468s")
-    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M1)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M1)
 
     assert_zero_allocations("Waits for sanma") do
       Waits.effective_tiles_mask(manzu: hand_m, pinzu: hand_p, souzu: hand_s, zihai: hand_z, players: :three)
       Waits.effective_tiles_mask(
         manzu: chiitoitsu_m, pinzu: chiitoitsu_p, souzu: chiitoitsu_s, zihai: chiitoitsu_z, players: :three
       )
-      Waits.effective_tiles_mask(manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z, melds:, players: :three)
+      Waits.effective_tiles_mask(
+        manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z, fixed_melds:, players: :three
+      )
       Waits.best_discards_mask(manzu: drawn_m, pinzu: drawn_p, souzu: drawn_s, zihai: drawn_z, players: :three)
     end
   end
@@ -239,10 +241,10 @@ class ZeroAllocTest < Minitest::Test
     open_m, open_p, open_s, open_z = Hand.parse("340m55s")
     open_hand_fixed_melds = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::P2, red_count: 1, from_seat: Hand::SEAT_KAMICHA)
     open_hand_fixed_melds = Hand.add_meld(
-      melds: open_hand_fixed_melds, type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA
+      fixed_melds: open_hand_fixed_melds, type: Hand::MELD_PON, base_tile: Tile::WHITE_DRAGON, from_seat: Hand::SEAT_SHIMOCHA
     )
     open_hand_fixed_melds = Hand.add_meld(
-      melds: open_hand_fixed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::S1
+      fixed_melds: open_hand_fixed_melds, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::S1
     )
     open_context = Scoring.pack_context(
       win_conditions: Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RINSHAN,
@@ -277,13 +279,13 @@ class ZeroAllocTest < Minitest::Test
       )
       Scoring.evaluate(
         manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z,
-        melds: open_hand_fixed_melds, win_tile: Tile::M5, context: open_context
+        fixed_melds: open_hand_fixed_melds, win_tile: Tile::M5, context: open_context
       )
       Scoring.count_dora(
         manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z,
-        melds: open_hand_fixed_melds, dora_indicator: Tile::M4
+        fixed_melds: open_hand_fixed_melds, dora_indicator: Tile::M4
       )
-      Scoring.count_red_dora(manzu: open_m, pinzu: open_p, souzu: open_s, melds: open_hand_fixed_melds)
+      Scoring.count_red_dora(manzu: open_m, pinzu: open_p, souzu: open_s, fixed_melds: open_hand_fixed_melds)
     end
   end
 end

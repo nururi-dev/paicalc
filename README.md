@@ -188,7 +188,7 @@ PaiCalc::Hand.parse("13m123456p11s").then do |manzu, pinzu, souzu, zihai|
     type: PaiCalc::Hand::MELD_CLOSED_QUAD,
     base_tile: PaiCalc::Tile.parse("2m")
   )
-  PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: closed_quad_2m) # => false
+  PaiCalc::Waits.tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad_2m) # => false
 end
 
 # 3. O(1) Furiten check
@@ -229,7 +229,7 @@ PaiCalc::Scoring.dora_for(PaiCalc::Tile::M1) # => 8 (9m)
 - `players:` is `:four` or `:three`, and anything else raises `ArgumentError`. Without `boot!(players:)` the default is `:four`. Calling `boot!` again without `players:` keeps the current default.
 - `Shanten.calculate`, `Shanten.regular`, `Waits.effective_tiles_mask`, `Waits.best_discards_mask`, `Scoring.pack_context`, `Scoring.dora_for`, and `Scoring.count_dora` take `players:`. `Scoring.evaluate` and `Scoring.yaku_mask` read it from the context.
 - The other methods do not take it, because their answers are the same in both rule sets. A sanma hand never waits on 2m-8m, since completing a sequence would need two of them.
-- Sanma has no 2m-8m and no chii. The methods that follow the rule set raise `ArgumentError` when the hand, the packed `melds`, or the dora indicator contains one. The other methods do not know the rule set, so they do not check.
+- Sanma has no 2m-8m and no chii. The methods that follow the rule set raise `ArgumentError` when the hand, the packed `fixed_melds`, or the dora indicator contains one. The other methods do not know the rule set, so they do not check.
 - **Kita (北抜き)**: a north tile set aside as dora is not part of the hand, so leave it out of `zihai`. Add one to `dora_count` for each, or two when the dora is north. Pass the tiles in `visible_zihai` to `Waits.acceptances`, and set `CONTEXT_RINSHAN` for a win on the replacement tile.
 
 ## Supported Ruleset

@@ -87,18 +87,18 @@ class ShantenTest < Minitest::Test
   def test_fixed_melds_shanten
     # 1 fixed meld (10 standing tiles) -> 3 melds + 1 head needed
     manzu, pinzu, souzu, zihai = Hand.parse("123m456p789s1z")
-    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1)
-    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai: Hand.add_tile(zihai, 0), fixed_melds: 1)
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 1)
+    assert_equal AGARI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai: Hand.add_tile(zihai, 0), fixed_meld_count: 1)
 
     # 4 fixed melds (1 standing tile) -> only 1 head needed
     manzu, pinzu, souzu, zihai = Hand.parse("5m")
-    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 4)
-    assert_equal AGARI, Shanten.calculate(manzu: Hand.add_tile(manzu, 4), pinzu:, souzu:, zihai:, fixed_melds: 4)
+    assert_equal TENPAI, Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 4)
+    assert_equal AGARI, Shanten.calculate(manzu: Hand.add_tile(manzu, 4), pinzu:, souzu:, zihai:, fixed_meld_count: 4)
 
     # Open hand ignores chiitoitsu & kokushi
     manzu, pinzu, souzu, zihai = Hand.parse("1122334455m")
-    assert_equal Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1),
-                 Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 1)
+    assert_equal Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 1),
+                 Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 1)
   end
 
   def test_agari_forms_matches_individual_checks
@@ -114,23 +114,23 @@ class ShantenTest < Minitest::Test
       ["55m", 4, Shanten::AGARI_REGULAR]
     ]
 
-    cases.each do |mpsz, fixed_melds, expected|
+    cases.each do |mpsz, fixed_meld_count, expected|
       manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
-      actual = Shanten.agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
-      assert_equal expected, actual, "Unexpected agari_forms for #{mpsz} (fixed_melds=#{fixed_melds})"
+      actual = Shanten.agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
+      assert_equal expected, actual, "Unexpected agari_forms for #{mpsz} (fixed_meld_count=#{fixed_meld_count})"
 
       expected_from_individual = 0
-      if Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds:) == AGARI
+      if Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:) == AGARI
         expected_from_individual |= Shanten::AGARI_REGULAR
       end
-      if fixed_melds.zero?
+      if fixed_meld_count.zero?
         if Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:) == AGARI
           expected_from_individual |= Shanten::AGARI_CHIITOITSU
         end
         expected_from_individual |= Shanten::AGARI_KOKUSHI if Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:) == AGARI
       end
       assert_equal expected_from_individual, actual,
-                   "agari_forms diverged from individual checks for #{mpsz} (fixed_melds=#{fixed_melds})"
+                   "agari_forms diverged from individual checks for #{mpsz} (fixed_meld_count=#{fixed_meld_count})"
     end
   end
 
@@ -151,12 +151,12 @@ class ShantenTest < Minitest::Test
       ["", 0]                     # all 4 suits empty
     ]
 
-    sparse_hands.each do |notation, fixed_melds|
+    sparse_hands.each do |notation, fixed_meld_count|
       manzu, pinzu, souzu, zihai = Hand.parse(notation)
       counts = counts_from_hand(manzu, pinzu, souzu, zihai)
-      expected = oracle.regular_shanten(counts, fixed_melds)
-      assert_equal expected, Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds:),
-                   "Mismatch on sparse hand #{notation.inspect} (fixed_melds=#{fixed_melds})"
+      expected = oracle.regular_shanten(counts, fixed_meld_count)
+      assert_equal expected, Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
+                   "Mismatch on sparse hand #{notation.inspect} (fixed_meld_count=#{fixed_meld_count})"
     end
   end
 
@@ -176,7 +176,7 @@ class ShantenTest < Minitest::Test
       manzu, pinzu, souzu, zihai = encode_hand_from_counts(counts)
 
       expected_shanten = oracle.regular_shanten(counts, fixed_meld_count)
-      actual_shanten = Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: fixed_meld_count)
+      actual_shanten = Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:)
       formatted = Hand.format(manzu:, pinzu:, souzu:, zihai:)
       assert_equal expected_shanten, actual_shanten,
                    "Mismatch on trial #{trial} (melds=#{fixed_meld_count}, hand=#{formatted})"

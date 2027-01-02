@@ -60,9 +60,9 @@ class ScoringTest < Minitest::Test
   def test_open_pinfu_shape_is_30_fu
     # Open Tanyao (open chii 234m) + 456m 345p 678s 55s Ron on 8s (ryanmen) -> 1 han 30 fu = 1000
     manzu, pinzu, souzu, zihai = Hand.parse("456m345p55678s")
-    melds = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::M2, from_seat: Hand::SEAT_KAMICHA)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::M2, from_seat: Hand::SEAT_KAMICHA)
     ron_context = Scoring.pack_context(round_wind: Scoring::WIND_EAST, seat_wind: Scoring::WIND_SOUTH)
-    result = Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::S8, context: ron_context)
+    result = Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::S8, context: ron_context)
     assert_equal 1, Scoring.han(result)
     assert_equal 30, Scoring.fu(result)
     assert_equal 1000, Scoring.total_points(result)
@@ -151,9 +151,11 @@ class ScoringTest < Minitest::Test
     # Double East (Dealer) + Honitsu (open: 2 han) + 2 Honba
     # Closed: 123m 456m 111z 55z, Open: Pon 9m (456m prevents Chanta)
     manzu, pinzu, souzu, zihai = Hand.parse("123456m11155z")
-    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M9, from_seat: Hand::SEAT_SHIMOCHA)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M9, from_seat: Hand::SEAT_SHIMOCHA)
     dealer_ron_context = Scoring.pack_context(round_wind: Scoring::WIND_EAST, seat_wind: Scoring::WIND_EAST, honba: 2)
-    result = Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::M1, context: dealer_ron_context)
+    result = Scoring.evaluate(
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::M1, context: dealer_ron_context
+    )
     # Yaku: Round Wind (1) + Seat Wind (1) + Honitsu open (2) = 4 han
     # Fu: base 20 + White Dragon head (2) + closed East triplet (8) + open 9m pon (4) = 34 -> 40 fu
     # 4 han 40 fu Dealer Ron = Mangan 12,000 + 2 * 300 honba = 12,600
@@ -161,7 +163,7 @@ class ScoringTest < Minitest::Test
     assert_equal 40, Scoring.fu(result)
     assert_equal 12_600, Scoring.total_points(result)
     yaku_mask = Scoring.yaku_mask(
-      manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::M1, context: dealer_ron_context
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::M1, context: dealer_ron_context
     )
     expected_yaku = Scoring::YAKU_YAKUHAI_BAKAZE | Scoring::YAKU_YAKUHAI_JIKAZE | Scoring::YAKU_HONITSU
     assert_equal expected_yaku, yaku_mask
@@ -171,16 +173,20 @@ class ScoringTest < Minitest::Test
     # Standing tiles: 123456789m 22s + closed quad 5z (White Dragon)
     # -> Menzen Ittsuu (2) + White Dragon (1) + Menzen Tsumo (1) + Rinshan (1) = 5 han (Mangan)
     manzu, pinzu, souzu, zihai = Hand.parse("123456789m22s")
-    melds = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::WHITE_DRAGON)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::WHITE_DRAGON)
     rinshan_context = Scoring.pack_context(
       win_conditions: Scoring::CONTEXT_TSUMO | Scoring::CONTEXT_RINSHAN,
       round_wind: Scoring::WIND_EAST,
       seat_wind: Scoring::WIND_SOUTH
     )
-    result = Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::S2, context: rinshan_context)
+    result = Scoring.evaluate(
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::S2, context: rinshan_context
+    )
     assert_equal 5, Scoring.han(result)
     assert_equal 8000, Scoring.total_points(result)
-    yaku_mask = Scoring.yaku_mask(manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::S2, context: rinshan_context)
+    yaku_mask = Scoring.yaku_mask(
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::S2, context: rinshan_context
+    )
     expected_yaku =
       Scoring::YAKU_MENZEN_TSUMO | Scoring::YAKU_RINSHAN | Scoring::YAKU_YAKUHAI_HAKU | Scoring::YAKU_ITTSUU
     assert_equal expected_yaku, yaku_mask
@@ -251,10 +257,10 @@ class ScoringTest < Minitest::Test
 
     # 5. Daisangen + Tsuuiisou (open pons -> 2x Yakuman, Dealer Tsumo = 32,000 all = 96,000)
     manzu, pinzu, souzu, zihai = Hand.parse("11122555z")
-    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::GREEN_DRAGON, from_seat: Hand::SEAT_SHIMOCHA)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: Tile::RED_DRAGON, from_seat: Hand::SEAT_TOIMEN)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::GREEN_DRAGON, from_seat: Hand::SEAT_SHIMOCHA)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_PON, base_tile: Tile::RED_DRAGON, from_seat: Hand::SEAT_TOIMEN)
     result = Scoring.evaluate(
-      manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::SOUTH, context: dealer_tsumo_context
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::SOUTH, context: dealer_tsumo_context
     )
     assert_equal 2, Scoring.yakuman_count(result)
     assert_equal 32_000, Scoring.non_dealer_pay(result)
@@ -262,28 +268,30 @@ class ScoringTest < Minitest::Test
     expected_daisangen = Scoring::YAKU_DAISANGEN | Scoring::YAKU_TSUUIISOU
     assert_equal expected_daisangen,
                  Scoring.yaku_mask(
-                   manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::SOUTH, context: dealer_tsumo_context
+                   manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::SOUTH, context: dealer_tsumo_context
                  )
 
     # 6. Daisuushii + Tsuuiisou
     manzu, pinzu, souzu, zihai = Hand.parse("11122255z")
-    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WEST, from_seat: Hand::SEAT_SHIMOCHA)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_PON, base_tile: Tile::NORTH, from_seat: Hand::SEAT_TOIMEN)
+    fixed_melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::WEST, from_seat: Hand::SEAT_SHIMOCHA)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_PON, base_tile: Tile::NORTH, from_seat: Hand::SEAT_TOIMEN)
     expected_daisuushii = Scoring::YAKU_DAISUUSHII | Scoring::YAKU_TSUUIISOU
     assert_equal expected_daisuushii,
                  Scoring.yaku_mask(
-                   manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::WHITE_DRAGON, context: tsumo_context
+                   manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::WHITE_DRAGON, context: tsumo_context
                  )
 
     # 7. Suukantsu
     manzu, pinzu, souzu, zihai = Hand.parse("22m")
-    melds = 0
-    melds = Hand.add_meld(melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::M1, from_seat: Hand::SEAT_SHIMOCHA)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::P1, from_seat: Hand::SEAT_TOIMEN)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::S1)
-    melds = Hand.add_meld(melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::EAST, from_seat: Hand::SEAT_KAMICHA)
+    fixed_melds = 0
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::M1, from_seat: Hand::SEAT_SHIMOCHA)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::P1, from_seat: Hand::SEAT_TOIMEN)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_CLOSED_QUAD, base_tile: Tile::S1)
+    fixed_melds = Hand.add_meld(fixed_melds:, type: Hand::MELD_OPEN_QUAD, base_tile: Tile::EAST, from_seat: Hand::SEAT_KAMICHA)
     assert_equal Scoring::YAKU_SUUKANTSU,
-                 Scoring.yaku_mask(manzu:, pinzu:, souzu:, zihai:, melds:, win_tile: Tile::M2, context: ron_context)
+                 Scoring.yaku_mask(
+                   manzu:, pinzu:, souzu:, zihai:, fixed_melds:, win_tile: Tile::M2, context: ron_context
+                 )
   end
 
   def test_sanshoku_and_junchan_and_shousangen
@@ -318,13 +326,14 @@ class ScoringTest < Minitest::Test
       seat_wind: Scoring::WIND_EAST
     )
     closed_quad_tenhou_yaku = Scoring.yaku_mask(
-      manzu:, pinzu:, souzu:, zihai:, melds: closed_quad, win_tile: Tile::S2, context: tenhou_context
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad, win_tile: Tile::S2, context: tenhou_context
     )
     refute closed_quad_tenhou_yaku.anybits?(Scoring::YAKU_TENHOU)
     assert_equal 0,
                  Scoring.yakuman_count(
                    Scoring.evaluate(
-                     manzu:, pinzu:, souzu:, zihai:, melds: closed_quad, win_tile: Tile::S2, context: tenhou_context
+                     manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad,
+                     win_tile: Tile::S2, context: tenhou_context
                    )
                  )
 
@@ -334,7 +343,7 @@ class ScoringTest < Minitest::Test
       seat_wind: Scoring::WIND_SOUTH
     )
     closed_quad_chiihou_yaku = Scoring.yaku_mask(
-      manzu:, pinzu:, souzu:, zihai:, melds: closed_quad, win_tile: Tile::S2, context: chiihou_context
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: closed_quad, win_tile: Tile::S2, context: chiihou_context
     )
     refute closed_quad_chiihou_yaku.anybits?(Scoring::YAKU_CHIIHOU)
 

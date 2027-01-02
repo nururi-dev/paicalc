@@ -8,11 +8,12 @@ module PaiCalc
   # and one merge lookup. Chiitoitsu and Kokushi are updated incrementally from the tile summary.
   # Every query stays 100% Pure Ruby and strictly 0 heap allocations.
   #
-  # The `melds` parameter accepts either:
-  #   - a 56-bit packed `melds` Fixnum built with `Hand.add_meld` (recommended), or
-  #   - a plain meld count (0..4) when specific meld tile IDs are unavailable.
+  # Every query except `acceptances` takes the player's fixed melds as one of:
+  #   - `fixed_melds:`, the 56-bit packed Fixnum built with `Hand.add_meld` (recommended), or
+  #   - `fixed_meld_count:`, their number (0..4), when the tiles in them are unknown.
+  # Passing both raises ArgumentError. `acceptances` needs the tiles, so it takes only `fixed_melds:`.
   #
-  # When packed `melds` is supplied, any tile whose copies across the player's own standing tiles
+  # When `fixed_melds:` is supplied, any tile whose copies across the player's own standing tiles
   # plus own melds/closed quads reach 4 is excluded from waits and effective tiles; if no other wait remains,
   # the hand is treated as noten (`waits_mask == 0`, `tenpai? == false`).
   # Empty-wall tenpai (karaten / 空テン) caused only by opponents' rivers/melds or dora
@@ -75,49 +76,50 @@ module PaiCalc
 
     # Returns a 34-bit Fixnum bitmask of winning tiles (tiles that bring shanten to -1)
     # for a 13-tile (or 3*(4-meld_count)+1) hand. Returns 0 if the hand is not tenpai
-    # or if every winning tile is exhausted (4 copies) by own standing tiles + own `melds`.
-    def waits_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0)
-      meld_count = resolve_meld_count(melds)
-      packed_melds = resolve_packed_melds(melds)
-      scan_tiles(manzu, pinzu, souzu, zihai, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI, :four)
+    # or if every winning tile is exhausted (4 copies) by own standing tiles + own `fixed_melds`.
+    def waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0)
+      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      scan_tiles(manzu, pinzu, souzu, zihai, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four)
     end
 
     # Returns true iff the hand is genuinely tenpai (at least one waiting tile remains
-    # unexhausted by own standing tiles + own `melds`). Karaten (empty wall due to opponents'
+    # unexhausted by own standing tiles + own `fixed_melds`). Karaten (empty wall due to opponents'
     # discards/melds or dora indicators) remains true.
-    def tenpai?(manzu:, pinzu:, souzu:, zihai:, melds: 0)
-      !waits_mask(manzu:, pinzu:, souzu:, zihai:, melds:).zero?
+    def tenpai?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0)
+      !waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, fixed_meld_count:).zero?
     end
 
     # Returns a 34-bit Fixnum bitmask of all tiles that strictly decrease shanten
-    # (effective tiles / 有効牌), excluding tiles exhausted by own hand + own `melds`.
-    def effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
-      Sanma.validate_melds!(melds) if players == :three
-      meld_count = resolve_meld_count(melds)
-      packed_melds = resolve_packed_melds(melds)
+    # (effective tiles / 有効牌), excluding tiles exhausted by own hand + own `fixed_melds`.
+    def effective_tiles_mask(
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0, players: PaiCalc.players
+    )
+      Sanma.validate_melds!(fixed_melds) if players == :three
+      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
       scan_tiles(
-        manzu, pinzu, souzu, zihai, meld_count, packed_melds, SCAN_MODE_EFFECTIVE_TILES, TENPAI, players
+        manzu, pinzu, souzu, zihai, meld_count, fixed_melds, SCAN_MODE_EFFECTIVE_TILES, TENPAI, players
       )
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand after drawing, returns a 34-bit Fixnum
     # bitmask of tiles in hand whose discard leaves the hand genuinely tenpai (waits_mask != 0).
-    def tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0)
-      meld_count = resolve_meld_count(melds)
-      packed_melds = resolve_packed_melds(melds)
-      if packed_melds.zero?
+    def tenpai_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0)
+      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      if fixed_melds.zero?
         return scan_tiles(manzu, pinzu, souzu, zihai, meld_count, 0, SCAN_MODE_DISCARD, TENPAI, :four)
       end
 
-      tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, packed_melds)
+      tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, fixed_melds)
     end
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand, returns a 34-bit Fixnum bitmask of
     # tiles in hand whose discard achieves the minimum possible shanten.
-    def best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
-      Sanma.validate_melds!(melds) if players == :three
-      meld_count = resolve_meld_count(melds)
-      current_shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count, players:)
+    def best_discards_mask(
+      manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, fixed_meld_count: 0, players: PaiCalc.players
+    )
+      Sanma.validate_melds!(fixed_melds) if players == :three
+      meld_count = resolve_meld_count(fixed_melds, fixed_meld_count)
+      current_shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count, players:)
       target_shanten =
         if current_shanten < TENPAI
           TENPAI
@@ -125,9 +127,8 @@ module PaiCalc
           current_shanten
         end
 
-      packed_melds = resolve_packed_melds(melds)
-      if (target_shanten == TENPAI) && !packed_melds.zero?
-        real_tenpai_discards = tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, packed_melds)
+      if (target_shanten == TENPAI) && !fixed_melds.zero?
+        real_tenpai_discards = tenpai_discards_for_melds(manzu, pinzu, souzu, zihai, meld_count, fixed_melds)
         return real_tenpai_discards unless real_tenpai_discards.zero?
       end
 
@@ -136,12 +137,11 @@ module PaiCalc
 
     # Counts how many tile copies remain (out of 4 each) across all tile kinds in mask,
     # subtracting tiles already in own standing tiles (manzu, pinzu, souzu, zihai),
-    # optional visible board tiles, and optional packed own `melds`.
+    # optional visible board tiles, and optional packed own `fixed_melds`.
     def acceptances(
       mask:, manzu:, pinzu:, souzu:, zihai:,
-      visible_manzu: 0, visible_pinzu: 0, visible_souzu: 0, visible_zihai: 0, melds: 0
+      visible_manzu: 0, visible_pinzu: 0, visible_souzu: 0, visible_zihai: 0, fixed_melds: 0
     )
-      packed_melds = resolve_packed_melds(melds)
       total = 0
       rank = 0
       while rank < SUIT_RANK_COUNT
@@ -151,13 +151,13 @@ module PaiCalc
         souzu_tile = SOUZU_OFFSET + rank
 
         if tile_in_mask?(mask, manzu_tile)
-          total += remaining_copies(manzu, visible_manzu, shift, packed_melds, manzu_tile)
+          total += remaining_copies(manzu, visible_manzu, shift, fixed_melds, manzu_tile)
         end
         if tile_in_mask?(mask, pinzu_tile)
-          total += remaining_copies(pinzu, visible_pinzu, shift, packed_melds, pinzu_tile)
+          total += remaining_copies(pinzu, visible_pinzu, shift, fixed_melds, pinzu_tile)
         end
         if tile_in_mask?(mask, souzu_tile)
-          total += remaining_copies(souzu, visible_souzu, shift, packed_melds, souzu_tile)
+          total += remaining_copies(souzu, visible_souzu, shift, fixed_melds, souzu_tile)
         end
         rank += 1
       end
@@ -167,7 +167,7 @@ module PaiCalc
         zihai_tile = ZIHAI_OFFSET + rank
         if tile_in_mask?(mask, zihai_tile)
           shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-          total += remaining_copies(zihai, visible_zihai, shift, packed_melds, zihai_tile)
+          total += remaining_copies(zihai, visible_zihai, shift, fixed_melds, zihai_tile)
         end
         rank += 1
       end
@@ -189,24 +189,20 @@ module PaiCalc
 
     # --- Private Bitwise & Partial-Merge Scanners ---
 
-    def resolve_meld_count(melds)
-      return melds if melds <= MAX_MELDS
+    def resolve_meld_count(fixed_melds, fixed_meld_count)
+      return fixed_meld_count if fixed_melds.zero?
+      fail ArgumentError, "pass either fixed_melds: or fixed_meld_count:, not both" unless fixed_meld_count.zero?
 
-      Hand.meld_count(melds)
+      Hand.meld_count(fixed_melds)
     end
     private_class_method :resolve_meld_count
-
-    def resolve_packed_melds(melds)
-      (melds <= MAX_MELDS) ? 0 : melds
-    end
-    private_class_method :resolve_packed_melds
 
     def tile_in_mask?(mask, tile_id) = (mask & (1 << tile_id)) != 0
     private_class_method :tile_in_mask?
 
-    def remaining_copies(hand_suit, visible_suit, shift, packed_melds, tile_id)
+    def remaining_copies(hand_suit, visible_suit, shift, fixed_melds, tile_id)
       used = ((hand_suit >> shift) & COUNT_MASK) + ((visible_suit >> shift) & COUNT_MASK)
-      used += Hand.meld_tile_count(packed_melds, tile_id) unless packed_melds.zero?
+      used += Hand.meld_tile_count(fixed_melds, tile_id) unless fixed_melds.zero?
       remaining = MAX_COPIES - used
       (remaining > 0) ? remaining : 0
     end
@@ -214,25 +210,25 @@ module PaiCalc
 
     # Returns a 34-bit Fixnum bitmask of tiles whose total count across standing tiles + own
     # packed melds has reached MAX_COPIES (4).
-    def exhausted_tiles_mask(m, p, s, z, packed_melds)
-      return 0 if packed_melds.zero?
+    def exhausted_tiles_mask(m, p, s, z, fixed_melds)
+      return 0 if fixed_melds.zero?
 
       exhausted = 0
-      total_melds = Hand.meld_count(packed_melds)
+      total_melds = Hand.meld_count(fixed_melds)
       index = 0
       while index < total_melds
-        slot = Hand.meld_slot(packed_melds, index)
+        slot = Hand.meld_slot(fixed_melds, index)
         base = Hand.meld_base_tile(slot)
         meld_type = Hand.meld_type(slot)
 
         if meld_type >= Hand::MELD_OPEN_QUAD
           exhausted |= (1 << base)
         elsif meld_type == Hand::MELD_PON
-          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, packed_melds, base)
+          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base)
         elsif meld_type == Hand::MELD_CHII
-          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, packed_melds, base)
-          exhausted |= (1 << (base + 1)) if tile_exhausted_by_self?(m, p, s, z, packed_melds, base + 1)
-          exhausted |= (1 << (base + 2)) if tile_exhausted_by_self?(m, p, s, z, packed_melds, base + 2)
+          exhausted |= (1 << base) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base)
+          exhausted |= (1 << (base + 1)) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base + 1)
+          exhausted |= (1 << (base + 2)) if tile_exhausted_by_self?(m, p, s, z, fixed_melds, base + 2)
         end
 
         index += 1
@@ -241,9 +237,9 @@ module PaiCalc
     end
     private_class_method :exhausted_tiles_mask
 
-    def tile_exhausted_by_self?(m, p, s, z, packed_melds, tile_id)
+    def tile_exhausted_by_self?(m, p, s, z, fixed_melds, tile_id)
       closed_copies = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:)
-      meld_copies = Hand.meld_tile_count(packed_melds, tile_id)
+      meld_copies = Hand.meld_tile_count(fixed_melds, tile_id)
       (closed_copies + meld_copies) >= MAX_COPIES
     end
     private_class_method :tile_exhausted_by_self?
@@ -251,7 +247,7 @@ module PaiCalc
     # Shared engine for waits_mask (SCAN_MODE_WAITS), effective_tiles_mask (SCAN_MODE_EFFECTIVE_TILES), and
     # discard queries (SCAN_MODE_DISCARD). Looks up the pattern classes, the partial merges, and the base
     # shanten once, then scans the candidate tiles with one merge lookup each plus O(1) incremental chiitoitsu/kokushi.
-    def scan_tiles(m, p, s, z, meld_count, packed_melds, scan_mode, target_shanten, players)
+    def scan_tiles(m, p, s, z, meld_count, fixed_melds, scan_mode, target_shanten, players)
       patterns = LUT.patterns
       tables = LUT.tables
       required_melds = MAX_MELDS - meld_count
@@ -324,7 +320,7 @@ module PaiCalc
 
       target_shanten = current_shanten - 1
       target_missing = target_shanten + 1
-      exhausted_mask = exhausted_tiles_mask(m, p, s, z, packed_melds)
+      exhausted_mask = exhausted_tiles_mask(m, p, s, z, fixed_melds)
       mask = 0
 
       if base_regular == current_shanten
@@ -525,7 +521,7 @@ module PaiCalc
     end
     private_class_method :kokushi_add_mask
 
-    def tenpai_discards_for_melds(m, p, s, z, meld_count, packed_melds)
+    def tenpai_discards_for_melds(m, p, s, z, meld_count, fixed_melds)
       candidate_discards = scan_tiles(m, p, s, z, meld_count, 0, SCAN_MODE_DISCARD, TENPAI, :four)
       return 0 if candidate_discards.zero?
 
@@ -536,19 +532,19 @@ module PaiCalc
 
         manzu_bit = 1 << (MANZU_OFFSET + rank)
         if ((candidate_discards & manzu_bit) != 0) &&
-           !scan_tiles(m - delta, p, s, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(m - delta, p, s, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
           mask |= manzu_bit
         end
 
         pinzu_bit = 1 << (PINZU_OFFSET + rank)
         if ((candidate_discards & pinzu_bit) != 0) &&
-           !scan_tiles(m, p - delta, s, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(m, p - delta, s, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
           mask |= pinzu_bit
         end
 
         souzu_bit = 1 << (SOUZU_OFFSET + rank)
         if ((candidate_discards & souzu_bit) != 0) &&
-           !scan_tiles(m, p, s - delta, z, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(m, p, s - delta, z, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
           mask |= souzu_bit
         end
 
@@ -560,7 +556,7 @@ module PaiCalc
         delta = TILE_DELTA[rank]
         zihai_bit = 1 << (ZIHAI_OFFSET + rank)
         if ((candidate_discards & zihai_bit) != 0) &&
-           !scan_tiles(m, p, s, z - delta, meld_count, packed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
+           !scan_tiles(m, p, s, z - delta, meld_count, fixed_melds, SCAN_MODE_WAITS, TENPAI, :four).zero?
           mask |= zihai_bit
         end
         rank += 1
@@ -579,17 +575,17 @@ module PaiCalc
 
         if (((m >> shift) & COUNT_MASK) != 0) &&
            (Shanten.calculate(manzu: m - delta, pinzu: p, souzu: s, zihai: z,
-                              fixed_melds: meld_count, players:) == target_shanten)
+                              fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (MANZU_OFFSET + rank))
         end
         if (((p >> shift) & COUNT_MASK) != 0) &&
            (Shanten.calculate(manzu: m, pinzu: p - delta, souzu: s, zihai: z,
-                              fixed_melds: meld_count, players:) == target_shanten)
+                              fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (PINZU_OFFSET + rank))
         end
         if (((s >> shift) & COUNT_MASK) != 0) &&
            (Shanten.calculate(manzu: m, pinzu: p, souzu: s - delta, zihai: z,
-                              fixed_melds: meld_count, players:) == target_shanten)
+                              fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (SOUZU_OFFSET + rank))
         end
         rank += 1
@@ -600,7 +596,7 @@ module PaiCalc
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         if (((z >> shift) & COUNT_MASK) != 0) &&
            (Shanten.calculate(manzu: m, pinzu: p, souzu: s, zihai: z - TILE_DELTA[rank],
-                              fixed_melds: meld_count, players:) == target_shanten)
+                              fixed_meld_count: meld_count, players:) == target_shanten)
           mask |= (1 << (ZIHAI_OFFSET + rank))
         end
         rank += 1

@@ -32,8 +32,8 @@ module PaiCalc
 
     module_function
 
-    # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_melds == 0).
-    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: PaiCalc.players)
+    # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_meld_count == 0).
+    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0, players: PaiCalc.players)
       patterns = LUT.patterns
       tables = LUT.tables
       manzu = (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players)
@@ -41,8 +41,8 @@ module PaiCalc
       souzu = (souzu & INDEX_MASK) << 1
       zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
 
-      best = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_melds)
-      return best if fixed_melds > 0
+      best = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_meld_count)
+      return best if fixed_meld_count > 0
 
       summary = summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
       chiitoitsu_shanten = chiitoitsu_from_summary(summary)
@@ -53,7 +53,7 @@ module PaiCalc
     end
 
     # Computes exact regular (4 melds + 1 head) shanten only.
-    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: PaiCalc.players)
+    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0, players: PaiCalc.players)
       regular_at(
         LUT.patterns,
         LUT.tables,
@@ -61,7 +61,7 @@ module PaiCalc
         (pinzu & INDEX_MASK) << 1,
         (souzu & INDEX_MASK) << 1,
         LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1),
-        MAX_MELDS - fixed_melds
+        MAX_MELDS - fixed_meld_count
       )
     end
 
@@ -75,12 +75,12 @@ module PaiCalc
       kokushi_from_summary(tile_summary(manzu, pinzu, souzu, zihai))
     end
 
-    def agari?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
-      calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, players: :four) == AGARI
+    def agari?(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0)
+      calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:, players: :four) == AGARI
     end
 
     # Returns a 3-bit mask of complete winning forms (AGARI_REGULAR, AGARI_CHIITOITSU, AGARI_KOKUSHI), or 0.
-    def agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
+    def agari_forms(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: 0)
       patterns = LUT.patterns
       tables = LUT.tables
       manzu = (manzu & INDEX_MASK) << 1
@@ -88,9 +88,9 @@ module PaiCalc
       souzu = (souzu & INDEX_MASK) << 1
       zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
 
-      regular_shanten = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_melds)
+      regular_shanten = regular_at(patterns, tables, manzu, pinzu, souzu, zihai, MAX_MELDS - fixed_meld_count)
       forms = (regular_shanten == AGARI) ? AGARI_REGULAR : 0
-      return forms if fixed_melds > 0
+      return forms if fixed_meld_count > 0
 
       summary = summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
       forms |= AGARI_CHIITOITSU if chiitoitsu_from_summary(summary) == AGARI
