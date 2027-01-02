@@ -79,9 +79,9 @@ Style/MinMaxComparison:
   Exclude:
     - "lib/**/*"
 
-# On Ruby 4.1 + ZJIT, `x > 0`, `(x & mask) != 0`, and `x >= a && x <= b` take
-# about 0.2 to 0.3 ns in inner loops, whereas `Integer#positive?` / `negative?` (~4.5 ns),
-# `Integer#nobits?` (~2.5 ns), and `Comparable#between?` (~18 ns) are 10x to 60x slower.
+# On Ruby 4.1 + ZJIT, `zero?` and `anybits?` are acceptable on hot paths, whereas
+# `positive?` / `negative?`, `nobits?` / `allbits?`, and `between?` remain much slower
+# than operators in inner loops. See docs/hot-path-guidelines.md for benchmarks and guidelines.
 # Keep these cops enabled in test/ and bench/ for idiomatic readability,
 # while exempting lib/ hot paths.
 Style/NumericPredicate:

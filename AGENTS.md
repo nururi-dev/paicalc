@@ -6,6 +6,7 @@
   - Represent suits and melds solely as ≤63-bit packed Fixnums; no `Array`, custom tile/hand objects, `dup`, or `clone` during calculation.
   - Keep shanten calculation O(1) via startup-precomputed LUTs (`5^9` suit entries, `5^7` zihai entries) with zero DFS/recursion.
 - **Domain Terminology**: Follow [GLOSSARY.md](GLOSSARY.md) for canonical project terminology.
+- **Hot-Path Performance & Readability Guidelines**: When editing or reviewing `lib/` hot paths, follow [docs/hot-path-guidelines.md](docs/hot-path-guidelines.md) for ZJIT-backed tradeoffs (predicate methods, constant shifts, and macro-benchmark verification).
 
 ## Linting & Verification
 - Never run blind `rubocop -A` (unsafe autocorrect can break bitwise operator precedence or introduce array allocations).
