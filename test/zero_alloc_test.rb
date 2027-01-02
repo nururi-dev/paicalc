@@ -181,6 +181,17 @@ class ZeroAllocTest < Minitest::Test
     end
   end
 
+  def test_sanma_points_zero_alloc
+    manzu, pinzu, souzu, zihai = Hand.parse("999m234p45678s555z")
+    assert_zero_allocations("Points for sanma") do
+      context = Scoring.pack_context(
+        win_conditions: Scoring::CONTEXT_TSUMO, seat_wind: Scoring::WIND_SOUTH, honba: 1, players: :three
+      )
+      Scoring.evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile: Tile::S4, context:)
+      Scoring.yaku_mask(manzu:, pinzu:, souzu:, zihai:, win_tile: Tile::S4, context:)
+    end
+  end
+
   def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")

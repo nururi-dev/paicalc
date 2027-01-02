@@ -34,7 +34,7 @@ module PaiCalc
     TOTAL_SHIFT = Hand::TOTAL_SHIFT
     TOTAL_MASK = Hand::TOTAL_MASK
 
-    # --- Public Win Context Bitmask (packed via Scoring.pack_context, bits 0..26) ---
+    # --- Public Win Context Bitmask (packed via Scoring.pack_context, bits 0..27) ---
     CONTEXT_TSUMO         = 1 << 0
     CONTEXT_RIICHI        = 1 << 1
     CONTEXT_DOUBLE_RIICHI = 1 << 2
@@ -59,14 +59,15 @@ module PaiCalc
     CONTEXT_DORA_MASK        = 0x3F
     CONTEXT_HONBA_SHIFT      = 19  # 8 bits: 0..255
     CONTEXT_HONBA_MASK       = 0xFF
+    CONTEXT_SANMA            = 1 << 27
 
-    # --- Internal Extended Scoring Context (adds bits 27..38 onto public context) ---
-    SCORING_WIN_TILE_SHIFT   = 27  # 6 bits: winning tile ID (0..33)
+    # --- Internal Extended Scoring Context (adds bits 28..39 onto public context) ---
+    SCORING_WIN_TILE_SHIFT   = 28  # 6 bits: winning tile ID (0..33)
     SCORING_WIN_TILE_MASK    = 0x3F
-    SCORING_MELD_COUNT_SHIFT = 33  # 3 bits: fixed meld count (0..4)
+    SCORING_MELD_COUNT_SHIFT = 34  # 3 bits: fixed meld count (0..4)
     SCORING_MELD_COUNT_MASK  = 0x7
-    SCORING_MENZEN_BIT       = 1 << 36
-    SCORING_CHUUREN_SHIFT    = 37  # 2 bits: CHUUREN_NONE / NORMAL / PURE_NINE
+    SCORING_MENZEN_BIT       = 1 << 37
+    SCORING_CHUUREN_SHIFT    = 38  # 2 bits: CHUUREN_NONE / NORMAL / PURE_NINE
     SCORING_CHUUREN_MASK     = 0x3
 
     # --- Packed Score Result Bit Layout (54 bits, positive Fixnum) ---
@@ -82,8 +83,9 @@ module PaiCalc
     RESULT_YAKUMAN_MASK         = 0x7
 
     POINT_UNIT = 100
-    HONBA_TSUMO_BONUS = 100
-    HONBA_RON_BONUS = 300
+    HONBA_BONUS_PER_OPPONENT = 100
+    YONMA_OPPONENT_COUNT = 3
+    SANMA_OPPONENT_COUNT = 2
 
     # --- Scoring Thresholds & Fu Constants ---
     BASE_MANGAN    = 2000
@@ -107,8 +109,6 @@ module PaiCalc
     DEALER_RON_MULTIPLIER = 6
     NON_DEALER_RON_MULTIPLIER = 4
     DEALER_TSUMO_MULTIPLIER = 2
-    DEALER_TSUMO_PAYER_COUNT = 3
-    NON_DEALER_TSUMO_OTHER_COUNT = 2
 
     CHIITOITSU_FU = 25
     PINFU_TSUMO_FU = 20
@@ -308,16 +308,17 @@ module PaiCalc
                      :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
+                     :CONTEXT_SANMA,
                      :SCORING_WIN_TILE_SHIFT, :SCORING_WIN_TILE_MASK,
                      :SCORING_MELD_COUNT_SHIFT, :SCORING_MELD_COUNT_MASK,
                      :SCORING_MENZEN_BIT, :SCORING_CHUUREN_SHIFT, :SCORING_CHUUREN_MASK,
                      :RESULT_HAN_MASK, :RESULT_FU_MASK, :RESULT_PAY_MASK, :RESULT_YAKUMAN_MASK,
-                     :POINT_UNIT, :HONBA_TSUMO_BONUS, :HONBA_RON_BONUS,
+                     :POINT_UNIT, :HONBA_BONUS_PER_OPPONENT, :YONMA_OPPONENT_COUNT, :SANMA_OPPONENT_COUNT,
                      :BASE_MANGAN, :BASE_HANEMAN, :BASE_BAIMAN, :BASE_SANBAIMAN, :BASE_YAKUMAN, :YAKUMAN_HAN_UNIT,
                      :KAZOE_YAKUMAN_HAN, :SANBAIMAN_HAN, :BAIMAN_HAN, :HANEMAN_HAN, :MANGAN_HAN,
                      :MANGAN_4HAN, :MANGAN_4HAN_FU, :MANGAN_3HAN, :MANGAN_3HAN_FU, :BASE_POINTS_HAN_SHIFT_OFFSET,
                      :DEALER_RON_MULTIPLIER, :NON_DEALER_RON_MULTIPLIER,
-                     :DEALER_TSUMO_MULTIPLIER, :DEALER_TSUMO_PAYER_COUNT, :NON_DEALER_TSUMO_OTHER_COUNT,
+                     :DEALER_TSUMO_MULTIPLIER,
                      :CHIITOITSU_FU, :PINFU_TSUMO_FU, :PINFU_RON_FU, :OPEN_PINFU_FU, :BASE_FU, :MENZEN_RON_FU,
                      :TSUMO_FU, :SINGLE_WAIT_FU, :YAKUHAI_HEAD_FU,
                      :TRIPLET_OPEN_SIMPLE_FU, :TRIPLET_CLOSED_SIMPLE_FU,
@@ -343,16 +344,20 @@ module PaiCalc
 
     # --- Public Context Builder & Result Unpackers (0-alloc) ---
 
-    # Packs win conditions, winds, dora count, and honba into a 27-bit Fixnum context.
+    # Packs win conditions, winds, dora count, honba, and the number of players into a 28-bit Fixnum context.
     # dora_count: regular + ura dora only (red dora in hand/melds are auto-counted by evaluate/yaku_mask).
-    def pack_context(win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0)
+    def pack_context(
+      win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0, players: :four
+    )
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)
+      PaiCalc.require_sanma!(players) unless players == :four
       (win_conditions & CONTEXT_CONDITIONS_MASK) |
         ((round_wind & CONTEXT_WIND_MASK) << CONTEXT_ROUND_WIND_SHIFT) |
         ((seat_wind & CONTEXT_WIND_MASK) << CONTEXT_SEAT_WIND_SHIFT) |
         (clamped_dora << CONTEXT_DORA_SHIFT) |
-        (clamped_honba << CONTEXT_HONBA_SHIFT)
+        (clamped_honba << CONTEXT_HONBA_SHIFT) |
+        ((players == :four) ? 0 : CONTEXT_SANMA)
     end
 
     def valid?(result) = !result.zero?
@@ -1120,6 +1125,7 @@ module PaiCalc
       tsumo = (scoring_context & CONTEXT_TSUMO) != 0
       dealer = ((scoring_context >> CONTEXT_SEAT_WIND_SHIFT) & CONTEXT_WIND_MASK).zero?
       honba = (scoring_context >> CONTEXT_HONBA_SHIFT) & CONTEXT_HONBA_MASK
+      opponent_count = (scoring_context & CONTEXT_SANMA).zero? ? YONMA_OPPONENT_COUNT : SANMA_OPPONENT_COUNT
 
       base = base_points_for(total_han, total_fu, yakuman_multiplier)
       raw_han =
@@ -1132,19 +1138,19 @@ module PaiCalc
       stored_fu = (yakuman_multiplier > 0) ? 0 : total_fu
 
       if tsumo
-        honba_bonus = honba * HONBA_TSUMO_BONUS
+        honba_bonus = honba * HONBA_BONUS_PER_OPPONENT
         if dealer
           dealer_payment = 0
           non_dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
-          total_payment = non_dealer_payment * DEALER_TSUMO_PAYER_COUNT
+          total_payment = non_dealer_payment * opponent_count
         else
           dealer_payment = ceil100(base * DEALER_TSUMO_MULTIPLIER) + honba_bonus
           non_dealer_payment = ceil100(base) + honba_bonus
-          total_payment = dealer_payment + (non_dealer_payment * NON_DEALER_TSUMO_OTHER_COUNT)
+          total_payment = dealer_payment + (non_dealer_payment * (opponent_count - 1))
         end
       else
         multiplier = dealer ? DEALER_RON_MULTIPLIER : NON_DEALER_RON_MULTIPLIER
-        ron_payment = ceil100(base * multiplier) + (honba * HONBA_RON_BONUS)
+        ron_payment = ceil100(base * multiplier) + (honba * HONBA_BONUS_PER_OPPONENT * opponent_count)
         dealer_payment = ron_payment
         non_dealer_payment = 0
         total_payment = ron_payment
