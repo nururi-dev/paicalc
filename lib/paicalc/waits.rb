@@ -368,6 +368,8 @@ module PaiCalc
     #
     # without_suit_row: LUT row of the other three suits merged.
     # lane_mask, most_missing: the lane for the required melds, and the target in the same bit position.
+    #
+    # Both scans shift by a constant on every step, because ZJIT calls a C function for a variable shift.
     def scan_suit(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask, discard_mode)
       if discard_mode
         scan_suit_discards(suit_value, suit_offset, without_suit_row, lane_mask, most_missing)
@@ -377,7 +379,6 @@ module PaiCalc
     end
     private_class_method :scan_suit
 
-    # Shifts by a constant on every step, because ZJIT calls a C function for a variable shift.
     def scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
       patterns = LUT.patterns
       tables = LUT.tables
@@ -561,17 +562,19 @@ module PaiCalc
       patterns = LUT.patterns
       tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
-      rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
       patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
+      counts = (suit_value >> COUNT_SHIFT_BASE) & SUIT_COUNTS_MASK
 
       mask = 0
       rank = 0
-      while rank < rank_count
-        shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        if ((suit_value >> shift) & COUNT_MASK) != 0
+      tile_bit = 1 << suit_offset
+      while counts != 0
+        if (counts & COUNT_MASK) != 0
           kept_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
-          mask |= (1 << (suit_offset + rank)) if (tables[without_suit_row + kept_class] & lane_mask) <= most_missing
+          mask |= tile_bit if (tables[without_suit_row + kept_class] & lane_mask) <= most_missing
         end
+        counts >>= COUNT_BITS
+        tile_bit <<= 1
         rank += 1
       end
       mask
