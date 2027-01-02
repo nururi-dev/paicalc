@@ -8,7 +8,7 @@ module PaiCalc
   #   bits  0..20 (21 bits): Base-5 LUT index (0 .. 5^9 - 1 = 1,953,124)
   #   bits 21..47 (27 bits): 3-bit tile count per rank (rank r at bit 21 + 3*r, values 0..4)
   #   bits 48..52 ( 5 bits): Total tile count in this suit (0..14)
-  #   bits 53..54 ( 2 bits): Red dora count in this suit (0..3)
+  #   bits 53..54 ( 2 bits): Red dora count in this suit (field: 0..3; PaiCalc supports 0..MAX_RED_DORA_PER_SUIT)
   #
   # Because every field has non-overlapping ranges without carry/borrow for valid counts (0..4),
   # a draw (tsumo) or a discard (sutehai) is a single integer addition or subtraction.
@@ -71,7 +71,7 @@ module PaiCalc
     #   4 meld slots of 13 bits each (bits 0..51):
     #     bits  0.. 5 (6 bits): base tile ID (0..33; lowest tile for chii)
     #     bits  6.. 8 (3 bits): meld type (1..4)
-    #     bits  9..10 (2 bits): red dora count in this meld (0..2)
+    #     bits  9..10 (2 bits): red dora count in this meld (field: 0..3; PaiCalc supports 0..MAX_RED_DORA_PER_SUIT)
     #     bits 11..12 (2 bits): called-from seat (0=jicha, 1=shimocha, 2=toimen, 3=kamicha)
     #   bits 52..54 (3 bits): meld count (0..4)
     #   bit  55     (1 bit ): open-hand bit (1 if any meld is not a closed quad)

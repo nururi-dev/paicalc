@@ -423,7 +423,7 @@ module PaiCalc
 
     # --- Primary Scoring Entry Points (0-alloc) ---
 
-    # Evaluates the winning hand and returns a packed 53-bit score Fixnum (0 if invalid or no yaku).
+    # Evaluates the winning hand and returns a packed 54-bit score Fixnum (0 if invalid or no yaku).
     def evaluate(manzu:, pinzu:, souzu:, zihai:, win_tile:, context:, fixed_melds: 0)
       resolve_best_hand(manzu, pinzu, souzu, zihai, fixed_melds, win_tile, context, RESULT_MODE_SCORE)
     end

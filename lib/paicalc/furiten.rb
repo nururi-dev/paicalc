@@ -8,10 +8,10 @@ module PaiCalc
   #   - turn_river_mask:        tiles discarded by opponents since this player's last turn (cleared on own draw/discard)
   #   - post_riichi_river_mask: all tiles discarded after this player declared Riichi
   module Furiten
-    # 複数のフリテン要因（例: 捨て牌フリテン＋同巡フリテン）が同時に成立し得るため、
-    # 配列アロケーションを避け、ビット和 (`|`) で複合表現できるよう 1 ビットずつ割り当てている。
     EMPTY_RIVER = 0
 
+    # 複数のフリテン要因（例: 捨て牌フリテン＋同巡フリテン）が同時に成立し得るため、
+    # 配列アロケーションを避け、ビット和 (`|`) で複合表現できるよう 1 ビットずつ割り当てている。
     REASON_NONE      = 0b000
     REASON_DISCARD   = 0b001 # 捨て牌フリテン
     REASON_TEMPORARY = 0b010 # 同巡フリテン
