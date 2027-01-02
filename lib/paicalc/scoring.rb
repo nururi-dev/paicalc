@@ -252,6 +252,11 @@ module PaiCalc
     YAKU_3HAN_KUISAGARI_MASK =
       YAKU_JUNCHAN | YAKU_HONITSU
 
+    # Han of single yaku that count_normal_han tests by bit, which avoids a popcount per mask.
+    RYANPEIKOU_HAN = 3
+    CHINITSU_MENZEN_HAN = 6
+    CHINITSU_OPEN_HAN = 5
+
     YAKU_NAMES = {
       YAKU_RIICHI => "立直",
       YAKU_IPPATSU => "一発",
@@ -340,7 +345,8 @@ module PaiCalc
                      :ITTSUU_SEQUENCE_MASK, :EDGE_SEQUENCE_SUIT_MASK, :EDGE_SEQUENCE_MASK,
                      :WIND_TILES_MASK, :DRAGON_TILES_MASK, :NO_SEQUENCE_KEY, :YAKUMAN_ONLY_MASK,
                      :YAKU_1HAN_MASK, :YAKU_2HAN_FIXED_MASK,
-                     :YAKU_2HAN_KUISAGARI_MASK, :YAKU_3HAN_KUISAGARI_MASK
+                     :YAKU_2HAN_KUISAGARI_MASK, :YAKU_3HAN_KUISAGARI_MASK,
+                     :RYANPEIKOU_HAN, :CHINITSU_MENZEN_HAN, :CHINITSU_OPEN_HAN
 
     module_function
 
@@ -546,7 +552,8 @@ module PaiCalc
       yakuman = count_yakuman_bits(yaku)
       return pack_points(0, 0, yakuman, scoring_context) if yakuman > 0
 
-      yaku_han = count_normal_han(yaku, true)
+      menzen = true # chiitoitsu is always closed
+      yaku_han = count_normal_han(yaku, menzen)
       return 0 if yaku_han.zero?
 
       dora_total = (scoring_context >> CONTEXT_DORA_SHIFT) & CONTEXT_DORA_MASK
@@ -908,7 +915,8 @@ module PaiCalc
       yaku |= YAKU_TSUUIISOU if (all_tiles_mask & ~Tile::ZIHAI_MASK).zero?
       return yaku if count_yakuman_bits(yaku) > 0
 
-      yaku |= situational_yaku_for(scoring_context, true, tsumo)
+      menzen = true # chiitoitsu is always closed
+      yaku |= situational_yaku_for(scoring_context, menzen, tsumo)
       yaku |= YAKU_TANYAO if (all_tiles_mask & Tile::NON_SIMPLE_MASK).zero?
       yaku |= YAKU_HONROUTOU if (all_tiles_mask & Tile::SIMPLE_MASK).zero?
       yaku | flush_yaku_for(all_tiles_mask)
@@ -1318,8 +1326,8 @@ module PaiCalc
       kuisagari_3han = yaku & YAKU_3HAN_KUISAGARI_MASK
       han += Waits.popcount(kuisagari_3han) * (menzen ? 3 : 2) unless kuisagari_3han.zero?
 
-      han += 3 if (yaku & YAKU_RYANPEIKOU) != 0
-      han += (menzen ? 6 : 5) if (yaku & YAKU_CHINITSU) != 0
+      han += RYANPEIKOU_HAN if (yaku & YAKU_RYANPEIKOU) != 0
+      han += (menzen ? CHINITSU_MENZEN_HAN : CHINITSU_OPEN_HAN) if (yaku & YAKU_CHINITSU) != 0
       han
     end
     private_class_method :count_normal_han
