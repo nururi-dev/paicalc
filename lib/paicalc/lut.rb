@@ -136,7 +136,7 @@ module PaiCalc
           return if built?
 
           use_cache = cache && !cache_disabled_by_env?
-          path = use_cache ? cache_path(cache_dir: cache_dir) : nil
+          path = use_cache ? cache_path(cache_dir:) : nil
           return if path && load_from_cache(path)
 
           @patterns, @tables = build_patterns_and_tables
@@ -242,14 +242,14 @@ module PaiCalc
       def build_patterns_and_tables
         class_ids = {}
         summary_ids = {}
-        patterns = pack_patterns!(build_suit_entries, suit_summaries, class_ids, summary_ids)
-        patterns << pack_patterns!(build_zihai_entries, zihai_summaries, class_ids, summary_ids)
+        patterns = pack_patterns!(build_suit_entries, summaries: suit_summaries, class_ids:, summary_ids:)
+        patterns << pack_patterns!(build_zihai_entries, summaries: zihai_summaries, class_ids:, summary_ids:)
         [patterns.freeze, build_tables(class_ids, summary_ids).freeze]
       end
 
       # Replaces each entry with its class and summary id, and returns them as 2 bytes per pattern.
       # Frees the 16 MB of suit entries right away instead of leaving them to the next GC.
-      def pack_patterns!(entries, summaries, class_ids, summary_ids)
+      def pack_patterns!(entries, summaries:, class_ids:, summary_ids:)
         low_summaries, high_summaries = summaries
         distinct_low_summaries = low_summaries.uniq
         low_slots = low_summaries.map { |summary| distinct_low_summaries.index(summary) }
@@ -356,14 +356,14 @@ module PaiCalc
       def build_suit_entries
         entries = Array.new(SUIT_SIZE, ALL_LANES_INFINITY)
         seed_suit_exact_states(entries)
-        propagate_min_distances!(entries, Tile::SUIT_RANK_COUNT, SUIT_SIZE)
+        propagate_min_distances!(entries, rank_count: Tile::SUIT_RANK_COUNT, size: SUIT_SIZE)
         entries
       end
 
       def build_zihai_entries
         entries = Array.new(ZIHAI_SIZE, ALL_LANES_INFINITY)
         seed_zihai_exact_states(entries)
-        propagate_min_distances!(entries, Tile::ZIHAI_RANK_COUNT, ZIHAI_SIZE)
+        propagate_min_distances!(entries, rank_count: Tile::ZIHAI_RANK_COUNT, size: ZIHAI_SIZE)
         entries
       end
 
@@ -391,10 +391,12 @@ module PaiCalc
           rank += 1
         end
 
-        seed_suit_recursive(table, 0, 0, 0, 0, meld_index_deltas, meld_count_deltas)
+        seed_suit_recursive(
+          table, melds_used: 0, start_meld: 0, index: 0, counts: 0, meld_index_deltas:, meld_count_deltas:
+        )
       end
 
-      def seed_suit_recursive(table, melds_used, start_meld, index, counts, meld_index_deltas, meld_count_deltas)
+      def seed_suit_recursive(table, melds_used:, start_meld:, index:, counts:, meld_index_deltas:, meld_count_deltas:)
         no_head_clear_mask = ~(LANE_MASK << (melds_used * LANE_BITS))
         table[index] &= no_head_clear_mask
 
@@ -417,12 +419,12 @@ module PaiCalc
           if all_counts_within_four?(next_counts)
             seed_suit_recursive(
               table,
-              melds_used + 1,
-              meld,
-              index + meld_index_deltas[meld],
-              next_counts,
-              meld_index_deltas,
-              meld_count_deltas
+              melds_used: melds_used + 1,
+              start_meld: meld,
+              index: index + meld_index_deltas[meld],
+              counts: next_counts,
+              meld_index_deltas:,
+              meld_count_deltas:
             )
           end
           meld += 1
@@ -440,10 +442,10 @@ module PaiCalc
 
       # Enumerates all exact valid multisets of (k triplets, h head) for 7 zihai kinds.
       def seed_zihai_exact_states(table)
-        seed_zihai_recursive(table, 0, 0, 0, 0)
+        seed_zihai_recursive(table, melds_used: 0, start_rank: 0, index: 0, used_mask: 0)
       end
 
-      def seed_zihai_recursive(table, melds_used, start_rank, index, used_mask)
+      def seed_zihai_recursive(table, melds_used:, start_rank:, index:, used_mask:)
         no_head_clear_mask = ~(LANE_MASK << (melds_used * LANE_BITS))
         table[index] &= no_head_clear_mask
 
@@ -461,10 +463,10 @@ module PaiCalc
         while rank < Tile::ZIHAI_RANK_COUNT
           seed_zihai_recursive(
             table,
-            melds_used + 1,
-            rank + 1,
-            index + (TRIPLET_TILES * BASE5_WEIGHTS[rank]),
-            used_mask | (1 << rank)
+            melds_used: melds_used + 1,
+            start_rank: rank + 1,
+            index: index + (TRIPLET_TILES * BASE5_WEIGHTS[rank]),
+            used_mask: used_mask | (1 << rank)
           )
           rank += 1
         end
@@ -472,15 +474,15 @@ module PaiCalc
 
       # Separable 1D distance transform along each tile rank dimension (0...rank_count).
       # Computes exact D_c(k, h) = min_t (f(t) + sum_r max(0, t_r - c_r)) across all 10 lanes in parallel.
-      def propagate_min_distances!(table, rank_count, size)
+      def propagate_min_distances!(table, rank_count:, size:)
         dimension = 0
         while dimension < rank_count
-          propagate_dimension!(table, BASE5_WEIGHTS[dimension], size)
+          propagate_dimension!(table, stride: BASE5_WEIGHTS[dimension], size:)
           dimension += 1
         end
       end
 
-      def propagate_dimension!(table, stride, size)
+      def propagate_dimension!(table, stride:, size:)
         lanes_one = ALL_LANES_ONE
         lanes_infinity = ALL_LANES_INFINITY
         block = stride * BASE_RADIX

@@ -227,7 +227,7 @@ module PaiCalc
     def parse(mpsz)
       validate_mpsz_input!(mpsz)
 
-      m = p = s = z = 0
+      manzu = pinzu = souzu = zihai = 0
       digits = []
       running_tiles = 0
       last_tile = nil
@@ -241,10 +241,10 @@ module PaiCalc
           digits << (char.ord - ASCII_ZERO)
         when "m", "p", "s", "z"
           case char
-          when "m" then m = append_digits_to_suit(m, digits, char)
-          when "p" then p = append_digits_to_suit(p, digits, char)
-          when "s" then s = append_digits_to_suit(s, digits, char)
-          when "z" then z = append_digits_to_suit(z, digits, char)
+          when "m" then manzu = append_digits_to_suit(manzu, digits:, suit_char: char)
+          when "p" then pinzu = append_digits_to_suit(pinzu, digits:, suit_char: char)
+          when "s" then souzu = append_digits_to_suit(souzu, digits:, suit_char: char)
+          when "z" then zihai = append_digits_to_suit(zihai, digits:, suit_char: char)
           end
           last_tile = tile_id_for_digit(digits.last, char) unless digits.empty?
           digits.clear
@@ -257,16 +257,16 @@ module PaiCalc
 
       fail ArgumentError, "Trailing digits without suit in MPSZ: #{mpsz.inspect}" unless digits.empty?
 
-      [m, p, s, z, last_tile]
+      [manzu, pinzu, souzu, zihai, last_tile]
     end
 
     # Formats (manzu, pinzu, souzu, zihai) into MPSZ string (for debugging/display).
     def format(manzu:, pinzu:, souzu:, zihai:)
       output = String.new
-      append_suit_hand(output, manzu, "m", Tile::SUIT_RANK_COUNT)
-      append_suit_hand(output, pinzu, "p", Tile::SUIT_RANK_COUNT)
-      append_suit_hand(output, souzu, "s", Tile::SUIT_RANK_COUNT)
-      append_suit_hand(output, zihai, "z", Tile::ZIHAI_RANK_COUNT)
+      append_suit_hand(output, suit: manzu, suffix: "m", rank_limit: Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, suit: pinzu, suffix: "p", rank_limit: Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, suit: souzu, suffix: "s", rank_limit: Tile::SUIT_RANK_COUNT)
+      append_suit_hand(output, suit: zihai, suffix: "z", rank_limit: Tile::ZIHAI_RANK_COUNT)
       output
     end
 
@@ -284,7 +284,7 @@ module PaiCalc
     end
     private_class_method :validate_mpsz_input!
 
-    def append_digits_to_suit(suit, digits, suit_char)
+    def append_digits_to_suit(suit, digits:, suit_char:)
       digits.each do |digit|
         if digit.zero?
           fail ArgumentError, "Red dora is invalid in zihai" if suit_char == "z"
@@ -326,7 +326,7 @@ module PaiCalc
     end
     private_class_method :tile_id_for_digit
 
-    def append_suit_hand(output, suit, suffix, rank_limit)
+    def append_suit_hand(output, suit:, suffix:, rank_limit:)
       return if suit_total(suit).zero?
 
       red_count = red_dora_count(suit)

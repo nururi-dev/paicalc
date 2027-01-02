@@ -38,7 +38,7 @@ module PaiCalc
       hands.each_with_index do |mpsz, index|
         puts if index.positive?
         boot_label = index.zero? ? "#{format_duration(boot_elapsed)}/#{boot_source}" : "in-memory"
-        inspect_hand(mpsz, fixed_melds, meld_labels, boot_label)
+        inspect_hand(mpsz, fixed_melds:, meld_labels:, boot_label:)
       end
     rescue OptionParser::ParseError, ArgumentError, EncodingError => e
       warn "Error: #{e.message}"
@@ -220,16 +220,16 @@ module PaiCalc
     end
     private_class_method :format_duration
 
-    def inspect_hand(mpsz, fixed_melds, meld_labels, boot_label)
+    def inspect_hand(mpsz, fixed_melds:, meld_labels:, boot_label:)
       calc_started_at = monotonic_now
       manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
       total_tiles = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
       meld_count = Hand.meld_count(fixed_melds)
       validate_sanma_hand!(manzu, fixed_melds) if PaiCalc.players == :three
-      validate_combined_hand!(manzu, pinzu, souzu, zihai, total_tiles, fixed_melds, meld_count)
+      validate_combined_hand!(manzu:, pinzu:, souzu:, zihai:, total_tiles:, fixed_melds:, meld_count:)
       shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count: meld_count)
-      shanten_text = format_shanten(manzu, pinzu, souzu, zihai, meld_count, shanten)
-      detail_lines = build_detail_lines(manzu, pinzu, souzu, zihai, fixed_melds, total_tiles, shanten)
+      shanten_text = format_shanten(manzu:, pinzu:, souzu:, zihai:, meld_count:, shanten:)
+      detail_lines = build_detail_lines(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, total_tiles:, shanten:)
       calc_elapsed = monotonic_now - calc_started_at
 
       tile_noun = noun_for_count(total_tiles, "tile", "tiles")
@@ -249,7 +249,7 @@ module PaiCalc
     end
     private_class_method :validate_sanma_hand!
 
-    def validate_combined_hand!(m, p, s, z, total_tiles, fixed_melds, meld_count)
+    def validate_combined_hand!(manzu:, pinzu:, souzu:, zihai:, total_tiles:, fixed_melds:, meld_count:)
       return if fixed_melds.zero?
 
       if (total_tiles + (meld_count * TILES_PER_MELD)) > STANDARD_HAND_TILES
@@ -258,7 +258,7 @@ module PaiCalc
       end
 
       Tile::TILE_KIND_COUNT.times do |tile_id|
-        combined = Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id:) +
+        combined = Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) +
                    Hand.meld_tile_count(fixed_melds, tile_id)
         if combined > Hand::MAX_TILE_COPIES
           fail ArgumentError, "too many copies of #{Tile.name(tile_id)} (max #{Hand::MAX_TILE_COPIES})"
@@ -267,21 +267,21 @@ module PaiCalc
     end
     private_class_method :validate_combined_hand!
 
-    def build_detail_lines(m, p, s, z, fixed_melds, total_tiles, shanten)
+    def build_detail_lines(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, total_tiles:, shanten:)
       return [] if shanten == AGARI
 
       tile_mod = total_tiles % TILES_PER_MELD
       if tile_mod == STANDING_TILES_DISCARD_MOD
-        discard_candidate_lines(m, p, s, z, fixed_melds, shanten)
+        discard_candidate_lines(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, shanten:)
       elsif tile_mod == STANDING_TILES_TENPAI_MOD
-        [waits_or_effective_tiles_line(m, p, s, z, fixed_melds, shanten)]
+        [waits_or_effective_tiles_line(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, shanten:)]
       else
         []
       end
     end
     private_class_method :build_detail_lines
 
-    def format_shanten(m, p, s, z, meld_count, shanten)
+    def format_shanten(manzu:, pinzu:, souzu:, zihai:, meld_count:, shanten:)
       label =
         case shanten
         when AGARI then "Agari (-1)"
@@ -290,21 +290,21 @@ module PaiCalc
         end
       return label if meld_count.positive?
 
-      regular = Shanten.regular(manzu: m, pinzu: p, souzu: s, zihai: z)
-      chiitoitsu = Shanten.chiitoitsu(manzu: m, pinzu: p, souzu: s, zihai: z)
-      kokushi = Shanten.kokushi(manzu: m, pinzu: p, souzu: s, zihai: z)
+      regular = Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
+      chiitoitsu = Shanten.chiitoitsu(manzu:, pinzu:, souzu:, zihai:)
+      kokushi = Shanten.kokushi(manzu:, pinzu:, souzu:, zihai:)
       "#{label} [regular=#{regular}, chiitoitsu=#{chiitoitsu}, kokushi=#{kokushi}]"
     end
     private_class_method :format_shanten
 
-    def waits_or_effective_tiles_line(m, p, s, z, fixed_melds, shanten)
+    def waits_or_effective_tiles_line(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, shanten:)
       mask =
         if shanten == TENPAI
-          Waits.waits_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
+          Waits.waits_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
         else
-          Waits.effective_tiles_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
+          Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
         end
-      acceptances = Waits.acceptances(mask:, manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
+      acceptances = Waits.acceptances(mask:, manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
       kind_count = Waits.popcount(mask)
       heading = (shanten == TENPAI) ? "Waits:" : "Effective tiles:"
       kind_noun = noun_for_count(kind_count, "kind", "kinds")
@@ -318,9 +318,9 @@ module PaiCalc
     end
     private_class_method :format_tile_mask
 
-    def discard_candidate_lines(m, p, s, z, fixed_melds, shanten)
-      discards_mask = Waits.best_discards_mask(manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:)
-      rows = build_discard_rows(m, p, s, z, fixed_melds, discards_mask)
+    def discard_candidate_lines(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, shanten:)
+      discards_mask = Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:, fixed_melds:)
+      rows = build_discard_rows(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, discards_mask:)
       heading = (shanten == TENPAI) ? "Tenpai discards:" : "Best discards:"
       lines = [heading]
       rows.each do |row|
@@ -337,20 +337,20 @@ module PaiCalc
     end
     private_class_method :noun_for_count
 
-    def build_discard_rows(m, p, s, z, fixed_melds, discards_mask)
+    def build_discard_rows(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, discards_mask:)
       rows = []
       Tile::TILE_KIND_COUNT.times do |tile_id|
         next unless discards_mask.anybits?(1 << tile_id)
 
-        next_m, next_p, next_s, next_z = remove_tile_by_id(m, p, s, z, tile_id)
+        next_manzu, next_pinzu, next_souzu, next_zihai = remove_tile_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
         effective_tiles_mask = Waits.effective_tiles_mask(
-          manzu: next_m, pinzu: next_p, souzu: next_s, zihai: next_z, fixed_melds:
+          manzu: next_manzu, pinzu: next_pinzu, souzu: next_souzu, zihai: next_zihai, fixed_melds:
         )
         rows << {
-          tile_id: tile_id,
+          tile_id:,
           tile: Tile.name(tile_id),
           acceptances: Waits.acceptances(
-            mask: effective_tiles_mask, manzu: m, pinzu: p, souzu: s, zihai: z, fixed_melds:
+            mask: effective_tiles_mask, manzu:, pinzu:, souzu:, zihai:, fixed_melds:
           ),
           effective_tiles: format_tile_mask(effective_tiles_mask)
         }
@@ -359,15 +359,15 @@ module PaiCalc
     end
     private_class_method :build_discard_rows
 
-    def remove_tile_by_id(m, p, s, z, tile_id)
+    def remove_tile_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:)
       if tile_id < Tile::PINZU_OFFSET
-        [Hand.remove_tile(m, tile_id - Tile::MANZU_OFFSET), p, s, z]
+        [Hand.remove_tile(manzu, tile_id - Tile::MANZU_OFFSET), pinzu, souzu, zihai]
       elsif tile_id < Tile::SOUZU_OFFSET
-        [m, Hand.remove_tile(p, tile_id - Tile::PINZU_OFFSET), s, z]
+        [manzu, Hand.remove_tile(pinzu, tile_id - Tile::PINZU_OFFSET), souzu, zihai]
       elsif tile_id < Tile::ZIHAI_OFFSET
-        [m, p, Hand.remove_tile(s, tile_id - Tile::SOUZU_OFFSET), z]
+        [manzu, pinzu, Hand.remove_tile(souzu, tile_id - Tile::SOUZU_OFFSET), zihai]
       else
-        [m, p, s, Hand.remove_tile(z, tile_id - Tile::ZIHAI_OFFSET)]
+        [manzu, pinzu, souzu, Hand.remove_tile(zihai, tile_id - Tile::ZIHAI_OFFSET)]
       end
     end
     private_class_method :remove_tile_by_id

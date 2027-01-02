@@ -159,7 +159,7 @@ module PaiCalc
         when "0".."9"
           digits << (char.ord - ASCII_ZERO)
         when "m", "p", "s", "z"
-          mask = append_digits_to_mask(mask, digits, char)
+          mask = append_digits_to_mask(mask, digits:, suit_char: char)
           digits.clear
         when " ", "_"
           next
@@ -176,10 +176,18 @@ module PaiCalc
     # Formats a 34-bit tile mask into MPSZ string (for debugging/display).
     def format_mask(mask)
       output = String.new
-      append_suit_mask(output, (mask >> MANZU_OFFSET) & SUIT_MASK_9, "m", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> PINZU_OFFSET) & SUIT_MASK_9, "p", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> SOUZU_OFFSET) & SUIT_MASK_9, "s", SUIT_RANK_COUNT)
-      append_suit_mask(output, (mask >> ZIHAI_OFFSET) & ZIHAI_MASK_7, "z", ZIHAI_RANK_COUNT)
+      append_suit_mask(
+        output, suit_mask: (mask >> MANZU_OFFSET) & SUIT_MASK_9, suffix: "m", rank_limit: SUIT_RANK_COUNT
+      )
+      append_suit_mask(
+        output, suit_mask: (mask >> PINZU_OFFSET) & SUIT_MASK_9, suffix: "p", rank_limit: SUIT_RANK_COUNT
+      )
+      append_suit_mask(
+        output, suit_mask: (mask >> SOUZU_OFFSET) & SUIT_MASK_9, suffix: "s", rank_limit: SUIT_RANK_COUNT
+      )
+      append_suit_mask(
+        output, suit_mask: (mask >> ZIHAI_OFFSET) & ZIHAI_MASK_7, suffix: "z", rank_limit: ZIHAI_RANK_COUNT
+      )
       output
     end
 
@@ -197,7 +205,7 @@ module PaiCalc
     end
     private_class_method :validate_mask_input!
 
-    def append_digits_to_mask(mask, digits, suit_char)
+    def append_digits_to_mask(mask, digits:, suit_char:)
       offset =
         case suit_char
         when "m" then MANZU_OFFSET
@@ -223,7 +231,7 @@ module PaiCalc
     end
     private_class_method :append_digits_to_mask
 
-    def append_suit_mask(output, suit_mask, suffix, rank_limit)
+    def append_suit_mask(output, suit_mask:, suffix:, rank_limit:)
       return if suit_mask.zero?
 
       rank = 0
