@@ -109,6 +109,8 @@
 |---|---|---|---|---|---|
 | 飜 | ハン | han | | `han` | 役とドラによる翻数 |
 | 符 | フ | fu | | `fu` | 和了形・待ち・面子構成から算出する符 |
+| 四人麻雀 | ヨンマ | yonma | four-player mahjong | `:four` | `players:` の既定値。牌は 34 種 136 枚 |
+| 三人麻雀 | サンマ | sanma | three-player mahjong | `sanma` / `:three` | 二萬〜八萬を除いた 27 種 108 枚を使う。`:three` は `players:` に渡す値 |
 | 親 | オヤ | oya | dealer | `dealer` | 東家のプレイヤー |
 | 子 | コ | ko | non-dealer | `non_dealer` | 親以外のプレイヤー |
 | 場風 | バカゼ | bakaze | round wind | `round_wind` | 局の場風（東場・南場など） |
@@ -117,6 +119,8 @@
 | 本場 | ホンバ | honba | | `honba` | 積み棒の本数 |
 | 自摸 | ツモ | tsumo | self-draw | `tsumo` | 山から自力で牌を引くこと、または自摸和了 |
 | 栄 | ロン | ron | win by discard | `ron` | 栄和の略。他家の打牌による和了 |
+| 自摸損 | ツモゾン | tsumozon | tsumo loss | | 三人麻雀の自摸和了で、不在の 1 人分の支払いが無くなること |
+| 北抜き | ペーヌキ / キタヌキ | kita | kita | | 三人麻雀で北を手牌から抜いてドラにすること。手牌に含めず、呼び出し側が `dora_count` に加える |
 | 役 | ヤク | yaku | | `yaku` | 和了に必要な成立役 |
 | 役牌 | ヤクハイ | yakuhai | value tile | `yakuhai` | 三元牌・場風牌・自風牌 |
 | 喰い下がり | クイサガリ | kuisagari | open-hand han reduction | `kuisagari` | 非門前により飜数が 1 飜下がる性質 |

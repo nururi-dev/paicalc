@@ -32,8 +32,8 @@ module PaiCalc
       hands = collect_hands(argv)
       return print_usage if hands.empty?
 
-      packed_melds, meld_labels = parse_melds_options(options[:open_melds], options[:closed_melds])
-      boot_elapsed = measure_boot(cache: options[:cache])
+      packed_melds, meld_labels = parse_melds_options(options)
+      boot_elapsed = measure_boot(cache: options[:cache], players: options[:players])
       boot_source = LUT.loaded_from_cache? ? "cache" : "built"
       hands.each_with_index do |mpsz, index|
         puts if index.positive?
@@ -46,7 +46,7 @@ module PaiCalc
     end
 
     def parse_options!(argv)
-      options = { open_melds: [], closed_melds: [], cache: true }
+      options = { open_melds: [], closed_melds: [], cache: true, players: :four }
       parser =
         OptionParser.new do |opts|
           opts.banner = "Usage: paicalc [options] <MPSZ_HAND> [...]"
@@ -55,12 +55,16 @@ module PaiCalc
           opts.separator "  paicalc 1m588p122456889s1m"
           opts.separator "  paicalc 1112345678999m"
           opts.separator "  paicalc -o 123p,333s -c 4444m 1113z"
+          opts.separator "  paicalc --sanma 9m135679p14566s77z"
           opts.separator ""
           opts.on("-o", "--open-melds MELD[,...]", String, "Open meld(s): chii/pon/kan (e.g. 123p,333s)") do |value|
             append_meld_tokens!(options[:open_melds], value)
           end
           opts.on("-c", "--closed-melds MELD[,...]", String, "Closed meld(s): closed quad (e.g. 4444m)") do |value|
             append_meld_tokens!(options[:closed_melds], value)
+          end
+          opts.on("--sanma", "Three-player rules (no 2m-8m)") do
+            options[:players] = :three
           end
           opts.on("--no-cache", "Ignore and bypass the on-disk LUT binary cache") do
             options[:cache] = false
@@ -87,13 +91,16 @@ module PaiCalc
     end
     private_class_method :append_meld_tokens!
 
-    def parse_melds_options(open_tokens, closed_tokens)
+    def parse_melds_options(options)
+      open_tokens = options[:open_melds]
+      closed_tokens = options[:closed_melds]
       total_melds = open_tokens.size + closed_tokens.size
       fail ArgumentError, "total melds must be at most #{MAX_MELDS}" if total_melds > MAX_MELDS
 
       packed_melds = 0
       open_tokens.each do |token|
         type, base_tile, red_count = parse_open_meld_token(token)
+        reject_sanma_chii!(token) if (type == Hand::MELD_CHII) && (options[:players] == :three)
         packed_melds = Hand.add_meld(melds: packed_melds, type:, base_tile:, red_count:)
       end
       closed_tokens.each do |token|
@@ -104,6 +111,11 @@ module PaiCalc
       [packed_melds, build_meld_labels(open_tokens, closed_tokens)]
     end
     private_class_method :parse_melds_options
+
+    def reject_sanma_chii!(token)
+      fail ArgumentError, "sanma has no chii: correct the meld #{token}, or drop --sanma"
+    end
+    private_class_method :reject_sanma_chii!
 
     def parse_open_meld_token(token)
       total, present, kind_count, red_count = meld_token_shape(token)
@@ -179,9 +191,9 @@ module PaiCalc
     end
     private_class_method :print_usage
 
-    def measure_boot(cache:)
+    def measure_boot(cache:, players:)
       started_at = monotonic_now
-      PaiCalc.boot!(cache: cache)
+      PaiCalc.boot!(cache:, players:)
       monotonic_now - started_at
     end
     private_class_method :measure_boot
@@ -213,6 +225,7 @@ module PaiCalc
       manzu, pinzu, souzu, zihai = Hand.parse(mpsz)
       total_tiles = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
       meld_count = Hand.meld_count(packed_melds)
+      validate_sanma_hand!(manzu, packed_melds) if PaiCalc.players == :three
       validate_combined_hand!(manzu, pinzu, souzu, zihai, total_tiles, packed_melds, meld_count)
       shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count)
       shanten_text = format_shanten(manzu, pinzu, souzu, zihai, meld_count, shanten)
@@ -227,6 +240,14 @@ module PaiCalc
       puts "Time:    calc=#{format_duration(calc_elapsed)} (boot=#{boot_label}, JIT=#{active_jit})"
     end
     private_class_method :inspect_hand
+
+    def validate_sanma_hand!(manzu, packed_melds)
+      (Tile::M2..Tile::M8).each do |tile_id|
+        copies = Hand.tile_count(manzu, tile_id) + Hand.meld_tile_count(packed_melds, tile_id)
+        fail ArgumentError, "sanma has no #{Tile.name(tile_id)}: correct the tile, or drop --sanma" if copies.positive?
+      end
+    end
+    private_class_method :validate_sanma_hand!
 
     def validate_combined_hand!(m, p, s, z, total_tiles, packed_melds, meld_count)
       return if packed_melds.zero?

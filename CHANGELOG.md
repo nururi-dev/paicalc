@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Sanma (three-player mahjong). `PaiCalc.boot!(players: :three)` makes it the default of the process, and the methods whose answer depends on the rules also take `players:`. Shanten, effective tiles, discards, dora, and points then follow the sanma rules, and 2m-8m or a chii raises `ArgumentError`. Four players stays the default. ([#12](https://github.com/nururi-dev/paicalc/issues/12))
+- The `--sanma` option of the `paicalc` command.
+
 ### Changed
 - `Shanten.calculate` and `Shanten.regular` are more than twice as fast on Ruby 4.1 + ZJIT. ([#2](https://github.com/nururi-dev/paicalc/issues/2))
 - `Waits.waits_mask` is more than twice as fast on a four-suit tenpai hand, and takes about 20% less time on a one-suit hand. The effective tile queries take about 45% less, and the discard queries up to about 55% less. ([#2](https://github.com/nururi-dev/paicalc/issues/2), [#6](https://github.com/nururi-dev/paicalc/issues/6), [#8](https://github.com/nururi-dev/paicalc/issues/8))
