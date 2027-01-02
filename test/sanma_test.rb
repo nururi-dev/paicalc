@@ -10,6 +10,10 @@ class SanmaTest < Minitest::Test
   RANDOM_TRIAL_COUNT = 400
   WALL = SanmaOracle::KINDS.flat_map { |kind| [kind] * 4 }.freeze
   MANZU = ([Tile::M1, Tile::M9] * 4).freeze
+  MELD_TILES = (
+    SanmaOracle::KINDS.flat_map { |kind| [[Hand::MELD_PON, [kind] * 3], [Hand::MELD_CLOSED_QUAD, [kind] * 4]] } +
+    [*Tile::P1..Tile::P7, *Tile::S1..Tile::S7].map { |kind| [Hand::MELD_CHII, [kind, kind + 1, kind + 2]] }
+  ).freeze
   INVALID_PLAYERS = [3, 4, "three", :two, nil].freeze
 
   def setup
@@ -38,6 +42,14 @@ class SanmaTest < Minitest::Test
     hand = suits("11119999m77p345s")
     assert_equal 1, Shanten.calculate(**hand, players: :four)
     assert_equal 2, Shanten.calculate(**hand, players: :three)
+
+    drawn = suits("9m135679p14566s77z")
+    kept = suits("9m135679p4566s77z")
+    mask = Waits.effective_tiles_mask(**kept, players: :three)
+    assert_equal 43, Waits.acceptances(mask:, **drawn)
+    kept = suits("135679p14566s77z")
+    mask = Waits.effective_tiles_mask(**kept, players: :three)
+    assert_equal 47, Waits.acceptances(mask:, **drawn)
   end
 
   def test_special_hands_match_bruteforce
@@ -58,8 +70,11 @@ class SanmaTest < Minitest::Test
       meld_count = trial % 5
       # Every other wall is small, so those hands hold many 1m and 9m, up to all four copies.
       wall = trial.even? ? WALL : MANZU + WALL.sample(16, random: rng)
-      closed = draw(wall.shuffle(random: rng), [], (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
-      assert_matches_bruteforce(closed, meld_count)
+      melds, meld_tiles = random_melds(rng, meld_count)
+      closed = draw(wall.shuffle(random: rng), meld_tiles, (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
+
+      assert_matches_bruteforce(closed, meld_count, melds, meld_tiles)
+      assert_matches_bruteforce(closed, meld_count) if meld_count.positive?
     end
   end
 
@@ -77,13 +92,16 @@ class SanmaTest < Minitest::Test
   private
 
   HAND = "11119999m77p345s"
-  private_constant :HAND
+  DRAWN_HAND = "11119999m77p3457s"
+  private_constant :HAND, :DRAWN_HAND
 
   def rule_dependent_calls(**)
     hand = suits(HAND)
     {
       calculate: -> { Shanten.calculate(**hand, **) },
-      regular: -> { Shanten.regular(**hand, **) }
+      regular: -> { Shanten.regular(**hand, **) },
+      effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, **) },
+      best_discards_mask: -> { Waits.best_discards_mask(**suits(DRAWN_HAND), **) }
     }
   end
 
@@ -91,13 +109,15 @@ class SanmaTest < Minitest::Test
 
   def four_player_answers
     {
-      calculate: 1, regular: 1
+      calculate: 1, regular: 1,
+      effective_tiles_mask: Tile.parse_mask("2378m"), best_discards_mask: Tile.parse_mask("19m7s")
     }
   end
 
   def sanma_answers
     {
-      calculate: 2, regular: 2
+      calculate: 2, regular: 2,
+      effective_tiles_mask: Tile::SANMA_MASK ^ Tile.parse_mask("19m"), best_discards_mask: Tile.parse_mask("19m")
     }
   end
 
@@ -114,15 +134,40 @@ class SanmaTest < Minitest::Test
     drawn
   end
 
-  def assert_matches_bruteforce(closed, meld_count)
+  def random_melds(rng, meld_count)
+    loop do
+      melds = MELD_TILES.sample(meld_count, random: rng)
+      meld_tiles = melds.flat_map(&:last)
+      next if meld_tiles.tally.values.any? { |copies| copies > 4 }
+
+      packed = melds.reduce(0) { |melds, (type, tiles)| Hand.add_meld(melds:, type:, base_tile: tiles.first) }
+      return [packed, meld_tiles]
+    end
+  end
+
+  def assert_matches_bruteforce(closed, meld_count, melds = meld_count, meld_tiles = [])
     counts = tally(closed)
+    meld_counts = tally(meld_tiles)
     hand = suits_from(closed)
-    message = "#{Hand.format(**hand)}, melds=#{meld_count}"
+    message = "#{Hand.format(**hand)}, melds=#{melds}"
 
     assert_equal @oracle.shanten(counts, meld_count),
                  Shanten.calculate(**hand, fixed_melds: meld_count, players: :three), message
     assert_equal @oracle.regular(counts, meld_count),
                  Shanten.regular(**hand, fixed_melds: meld_count, players: :three), message
+    assert_tiles @oracle.effective_tiles(counts, meld_count, meld_counts),
+                 Waits.effective_tiles_mask(**hand, melds:, players: :three), message
+    assert_tiles @oracle.waits(counts, meld_count, meld_counts), Waits.waits_mask(**hand, melds:), message
+    return unless closed.size % 3 == 2
+
+    assert_tiles @oracle.best_discards(counts, meld_count, meld_counts),
+                 Waits.best_discards_mask(**hand, melds:, players: :three), message
+    assert_tiles @oracle.tenpai_discards(counts, meld_count, meld_counts),
+                 Waits.tenpai_discards_mask(**hand, melds:), message
+  end
+
+  def assert_tiles(expected_kinds, mask, message)
+    assert_equal Tile.format_mask(expected_kinds.sum { |kind| 1 << kind }), Tile.format_mask(mask), message
   end
 
   def tally(tiles) = Array.new(Tile::TILE_KIND_COUNT) { |kind| tiles.count(kind) }

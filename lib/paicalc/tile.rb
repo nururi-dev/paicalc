@@ -83,6 +83,8 @@ module PaiCalc
     ZIHAI_MASK = ZIHAI_MASK_7 << ZIHAI_OFFSET
     NON_SIMPLE_MASK = TERMINAL_MASK | ZIHAI_MASK
     SIMPLE_MASK = ((1 << TILE_KIND_COUNT) - 1) ^ NON_SIMPLE_MASK
+    # The 27 tile kinds of sanma: all but 2m-8m
+    SANMA_MASK = ((1 << TILE_KIND_COUNT) - 1) ^ (((1 << M9) - 1) ^ (1 << M1))
     # Green tiles (緑一色): 2s, 3s, 4s, 6s, 8s, Green Dragon
     GREEN_MASK = (1 << S2) | (1 << S3) | (1 << S4) | (1 << S6) | (1 << S8) | (1 << GREEN_DRAGON)
 

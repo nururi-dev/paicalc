@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Brute-force shanten over the 27 tile kinds of sanma.
+# Brute-force shanten, effective tiles, and discards over the 27 tile kinds of sanma.
 # Works on plain arrays of 34 tile counts and shares no code or table with the library.
 class SanmaOracle
   KINDS = [0, 8, *9..33].freeze
@@ -39,7 +39,37 @@ class SanmaOracle
     ORPHANS.count { |kind| counts[kind].zero? } + missing_pair - 1
   end
 
+  # `meld_counts` holds the copies of each tile in the player's own melds.
+  def effective_tiles(counts, fixed_melds, meld_counts)
+    current = shanten(counts, fixed_melds)
+    return [] if current.negative?
+
+    KINDS.select do |kind|
+      (counts[kind] + meld_counts[kind]) < MAX_COPIES && shanten(change(counts, kind, 1), fixed_melds) < current
+    end
+  end
+
+  def waits(counts, fixed_melds, meld_counts)
+    shanten(counts, fixed_melds).zero? ? effective_tiles(counts, fixed_melds, meld_counts) : []
+  end
+
+  def tenpai_discards(counts, fixed_melds, meld_counts)
+    held(counts).select { |kind| waits(change(counts, kind, -1), fixed_melds, meld_counts).any? }
+  end
+
+  # Discards that reach the lowest shanten. A tenpai with a live wait comes before one without.
+  def best_discards(counts, fixed_melds, meld_counts)
+    shanten_after = held(counts).to_h { |kind| [kind, shanten(change(counts, kind, -1), fixed_melds)] }
+    lowest = shanten_after.values.min
+    live = lowest.zero? ? tenpai_discards(counts, fixed_melds, meld_counts) : []
+    live.any? ? live : shanten_after.select { |_, value| value == lowest }.keys
+  end
+
   private
+
+  def held(counts) = KINDS.select { |kind| counts[kind].positive? }
+
+  def change(counts, kind, delta) = counts.dup.tap { |changed| changed[kind] += delta }
 
   # Fewest missing tiles for each [melds, heads] that one suit can contribute.
   def suit_missing(counts, sequences:)
