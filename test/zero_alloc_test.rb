@@ -156,6 +156,23 @@ class ZeroAllocTest < Minitest::Test
     end
   end
 
+  def test_sanma_waits_zero_alloc
+    hand_m, hand_p, hand_s, hand_z = Hand.parse("19m2456p13468s12z")
+    drawn_m, drawn_p, drawn_s, drawn_z = Hand.parse("19m24567p13468s12z")
+    chiitoitsu_m, chiitoitsu_p, chiitoitsu_s, chiitoitsu_z = Hand.parse("1199m2288p337s15z")
+    open_m, open_p, open_s, open_z = Hand.parse("19m2456p13468s")
+    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M1)
+
+    assert_zero_allocations("Waits for sanma") do
+      Waits.effective_tiles_mask(manzu: hand_m, pinzu: hand_p, souzu: hand_s, zihai: hand_z, players: :three)
+      Waits.effective_tiles_mask(
+        manzu: chiitoitsu_m, pinzu: chiitoitsu_p, souzu: chiitoitsu_s, zihai: chiitoitsu_z, players: :three
+      )
+      Waits.effective_tiles_mask(manzu: open_m, pinzu: open_p, souzu: open_s, zihai: open_z, melds:, players: :three)
+      Waits.best_discards_mask(manzu: drawn_m, pinzu: drawn_p, souzu: drawn_s, zihai: drawn_z, players: :three)
+    end
+  end
+
   def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")
