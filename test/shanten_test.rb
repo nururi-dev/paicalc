@@ -153,7 +153,7 @@ class ShantenTest < Minitest::Test
 
     sparse_hands.each do |notation, fixed_meld_count|
       manzu, pinzu, souzu, zihai = Hand.parse(notation)
-      counts = counts_from_hand(manzu, pinzu, souzu, zihai)
+      counts = counts_from_hand(manzu:, pinzu:, souzu:, zihai:)
       expected = oracle.regular_shanten(counts, fixed_meld_count)
       assert_equal expected, Shanten.regular(manzu:, pinzu:, souzu:, zihai:, fixed_meld_count:),
                    "Mismatch on sparse hand #{notation.inspect} (fixed_meld_count=#{fixed_meld_count})"
@@ -172,7 +172,7 @@ class ShantenTest < Minitest::Test
       concentrated_hand = (trial % 4).zero?
       tile_limit = concentrated_hand ? CONCENTRATED_POOL_SIZE : Tile::TILE_KIND_COUNT
 
-      counts = draw_random_counts(rng, closed_size, tile_limit)
+      counts = draw_random_counts(rng, closed_size:, tile_limit:)
       manzu, pinzu, souzu, zihai = encode_hand_from_counts(counts)
 
       expected_shanten = oracle.regular_shanten(counts, fixed_meld_count)
@@ -185,7 +185,7 @@ class ShantenTest < Minitest::Test
 
   private
 
-  def draw_random_counts(rng, closed_size, tile_limit)
+  def draw_random_counts(rng, closed_size:, tile_limit:)
     counts = Array.new(Tile::TILE_KIND_COUNT, 0)
     picked = 0
     while picked < closed_size
@@ -199,18 +199,18 @@ class ShantenTest < Minitest::Test
   end
 
   def encode_hand_from_counts(counts)
-    m = 0
-    p = 0
-    s = 0
-    z = 0
-    9.times { |rank| counts[rank].times { m = Hand.add_tile(m, rank) } }
-    9.times { |rank| counts[9 + rank].times { p = Hand.add_tile(p, rank) } }
-    9.times { |rank| counts[18 + rank].times { s = Hand.add_tile(s, rank) } }
-    7.times { |rank| counts[27 + rank].times { z = Hand.add_tile(z, rank) } }
-    [m, p, s, z]
+    manzu = 0
+    pinzu = 0
+    souzu = 0
+    zihai = 0
+    9.times { |rank| counts[rank].times { manzu = Hand.add_tile(manzu, rank) } }
+    9.times { |rank| counts[9 + rank].times { pinzu = Hand.add_tile(pinzu, rank) } }
+    9.times { |rank| counts[18 + rank].times { souzu = Hand.add_tile(souzu, rank) } }
+    7.times { |rank| counts[27 + rank].times { zihai = Hand.add_tile(zihai, rank) } }
+    [manzu, pinzu, souzu, zihai]
   end
 
-  def counts_from_hand(manzu, pinzu, souzu, zihai)
+  def counts_from_hand(manzu:, pinzu:, souzu:, zihai:)
     Array.new(Tile::TILE_KIND_COUNT) { |tile_id| Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id:) }
   end
 
@@ -241,8 +241,8 @@ class ShantenTest < Minitest::Test
           (0..(required_melds - manzu_melds - pinzu_melds)).each do |souzu_melds|
             zihai_melds = required_melds - manzu_melds - pinzu_melds - souzu_melds
             candidate = minimum_with_head(
-              manzu_distances, pinzu_distances, souzu_distances, zihai_distances,
-              manzu_melds, pinzu_melds, souzu_melds, zihai_melds
+              manzu_distances:, pinzu_distances:, souzu_distances:, zihai_distances:,
+              manzu_melds:, pinzu_melds:, souzu_melds:, zihai_melds:
             )
             best = candidate if candidate < best
           end
@@ -259,11 +259,11 @@ class ShantenTest < Minitest::Test
       valid_melds = (0...9).map { |rank| [rank, rank, rank] } +
                     (0...7).map { |rank| [rank, rank + 1, rank + 2] }
 
-      enumerate_suit_targets(targets, valid_melds, 0, 0, Array.new(9, 0))
+      enumerate_suit_targets(targets, valid_melds:, meld_count: 0, start_index: 0, counts: Array.new(9, 0))
       targets.each(&:uniq!)
     end
 
-    def enumerate_suit_targets(targets, valid_melds, meld_count, start_index, counts)
+    def enumerate_suit_targets(targets, valid_melds:, meld_count:, start_index:, counts:)
       targets[meld_count] << counts.dup
       9.times do |rank|
         next if counts[rank] > 2
@@ -281,17 +281,21 @@ class ShantenTest < Minitest::Test
           updated[rank] += 1
           valid_addition = false if updated[rank] > 4
         end
-        enumerate_suit_targets(targets, valid_melds, meld_count + 1, meld_index, updated) if valid_addition
+        next unless valid_addition
+
+        enumerate_suit_targets(
+          targets, valid_melds:, meld_count: meld_count + 1, start_index: meld_index, counts: updated
+        )
       end
     end
 
     def build_zihai_targets
       targets = Array.new(TARGET_SLOTS) { [] }
-      enumerate_zihai_targets(targets, 0, 0, Array.new(7, 0))
+      enumerate_zihai_targets(targets, meld_count: 0, start_rank: 0, counts: Array.new(7, 0))
       targets
     end
 
-    def enumerate_zihai_targets(targets, meld_count, start_rank, counts)
+    def enumerate_zihai_targets(targets, meld_count:, start_rank:, counts:)
       targets[meld_count] << counts.dup
       7.times do |rank|
         next unless counts[rank].zero?
@@ -305,7 +309,7 @@ class ShantenTest < Minitest::Test
       (start_rank...7).each do |rank|
         updated = counts.dup
         updated[rank] = 3
-        enumerate_zihai_targets(targets, meld_count + 1, rank + 1, updated)
+        enumerate_zihai_targets(targets, meld_count: meld_count + 1, start_rank: rank + 1, counts: updated)
       end
     end
 
@@ -332,8 +336,10 @@ class ShantenTest < Minitest::Test
       missing
     end
 
-    def minimum_with_head(manzu_distances, pinzu_distances, souzu_distances, zihai_distances,
-                          manzu_melds, pinzu_melds, souzu_melds, zihai_melds)
+    def minimum_with_head(
+      manzu_distances:, pinzu_distances:, souzu_distances:, zihai_distances:,
+      manzu_melds:, pinzu_melds:, souzu_melds:, zihai_melds:
+    )
       [
         manzu_distances[HEAD_SLOT_OFFSET + manzu_melds] + pinzu_distances[pinzu_melds] +
           souzu_distances[souzu_melds] + zihai_distances[zihai_melds],

@@ -392,12 +392,20 @@ class ScoringTest < Minitest::Test
 
       # With both flags set, the seat alone decides which yaku applies
       tsumo = Scoring::CONTEXT_TSUMO | both_flags
-      assert_equal Scoring::YAKU_TENHOU, blessing_yaku(hand, tsumo, Scoring::WIND_EAST), "#{form}: dealer tsumo"
-      assert_equal Scoring::YAKU_CHIIHOU, blessing_yaku(hand, tsumo, Scoring::WIND_SOUTH), "#{form}: non-dealer tsumo"
+      assert_equal Scoring::YAKU_TENHOU,
+                   blessing_yaku(hand, win_conditions: tsumo, seat_wind: Scoring::WIND_EAST),
+                   "#{form}: dealer tsumo"
+      assert_equal Scoring::YAKU_CHIIHOU,
+                   blessing_yaku(hand, win_conditions: tsumo, seat_wind: Scoring::WIND_SOUTH),
+                   "#{form}: non-dealer tsumo"
 
       # A ron never qualifies, even with the flags set
-      assert_equal 0, blessing_yaku(hand, both_flags, Scoring::WIND_EAST), "#{form}: dealer ron"
-      assert_equal 0, blessing_yaku(hand, both_flags, Scoring::WIND_SOUTH), "#{form}: non-dealer ron"
+      assert_equal 0,
+                   blessing_yaku(hand, win_conditions: both_flags, seat_wind: Scoring::WIND_EAST),
+                   "#{form}: dealer ron"
+      assert_equal 0,
+                   blessing_yaku(hand, win_conditions: both_flags, seat_wind: Scoring::WIND_SOUTH),
+                   "#{form}: non-dealer ron"
     end
   end
 
@@ -447,7 +455,7 @@ class ScoringTest < Minitest::Test
 
   private
 
-  def blessing_yaku(hand, win_conditions, seat_wind)
+  def blessing_yaku(hand, win_conditions:, seat_wind:)
     context = Scoring.pack_context(win_conditions:, round_wind: Scoring::WIND_EAST, seat_wind:)
     Scoring.yaku_mask(**hand, context:) & (Scoring::YAKU_TENHOU | Scoring::YAKU_CHIIHOU)
   end

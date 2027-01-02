@@ -40,28 +40,29 @@ class SanmaOracle
   end
 
   # `meld_counts` holds the copies of each tile in the player's own melds.
-  def effective_tiles(counts, fixed_meld_count, meld_counts)
+  def effective_tiles(counts, fixed_meld_count:, meld_counts:)
     current = shanten(counts, fixed_meld_count)
     return [] if current.negative?
 
     KINDS.select do |kind|
-      (counts[kind] + meld_counts[kind]) < MAX_COPIES && shanten(change(counts, kind, 1), fixed_meld_count) < current
+      (counts[kind] + meld_counts[kind]) < MAX_COPIES &&
+        shanten(change(counts, kind:, delta: 1), fixed_meld_count) < current
     end
   end
 
-  def waits(counts, fixed_meld_count, meld_counts)
-    shanten(counts, fixed_meld_count).zero? ? effective_tiles(counts, fixed_meld_count, meld_counts) : []
+  def waits(counts, fixed_meld_count:, meld_counts:)
+    shanten(counts, fixed_meld_count).zero? ? effective_tiles(counts, fixed_meld_count:, meld_counts:) : []
   end
 
-  def tenpai_discards(counts, fixed_meld_count, meld_counts)
-    held(counts).select { |kind| waits(change(counts, kind, -1), fixed_meld_count, meld_counts).any? }
+  def tenpai_discards(counts, fixed_meld_count:, meld_counts:)
+    held(counts).select { |kind| waits(change(counts, kind:, delta: -1), fixed_meld_count:, meld_counts:).any? }
   end
 
   # Discards that reach the lowest shanten. A tenpai with a live wait comes before one without.
-  def best_discards(counts, fixed_meld_count, meld_counts)
-    shanten_after = held(counts).to_h { |kind| [kind, shanten(change(counts, kind, -1), fixed_meld_count)] }
+  def best_discards(counts, fixed_meld_count:, meld_counts:)
+    shanten_after = held(counts).to_h { |kind| [kind, shanten(change(counts, kind:, delta: -1), fixed_meld_count)] }
     lowest = shanten_after.values.min
-    live = lowest.zero? ? tenpai_discards(counts, fixed_meld_count, meld_counts) : []
+    live = lowest.zero? ? tenpai_discards(counts, fixed_meld_count:, meld_counts:) : []
     live.any? ? live : shanten_after.select { |_, value| value == lowest }.keys
   end
 
@@ -69,7 +70,7 @@ class SanmaOracle
 
   def held(counts) = KINDS.select { |kind| counts[kind].positive? }
 
-  def change(counts, kind, delta) = counts.dup.tap { |changed| changed[kind] += delta }
+  def change(counts, kind:, delta:) = counts.dup.tap { |changed| changed[kind] += delta }
 
   # Fewest missing tiles for each [melds, heads] that one suit can contribute.
   def suit_missing(counts, sequences:)
@@ -79,13 +80,13 @@ class SanmaOracle
   def search_suit(counts, max_starts)
     # [sequences started one rank below, two ranks below, melds, heads] => missing tiles
     states = { [0, 0, 0, 0] => 0 }
-    counts.each { |copies| states = next_rank(states, copies, max_starts) }
+    counts.each { |copies| states = next_rank(states, copies:, max_starts:) }
     finished = states.select { |(below, two_below, _, _), _| (below + two_below).zero? }
     finished.transform_keys { |state| state.last(2) }
   end
 
   # Chooses a triplet, a head, and the sequences that start at one rank, for every state so far.
-  def next_rank(states, copies, max_starts)
+  def next_rank(states, copies:, max_starts:)
     states.each_with_object(Hash.new(UNREACHABLE)) do |((below, two_below, melds, heads), missing), best|
       (0..(1 - heads)).each do |head|
         (0..1).each do |triplets|
