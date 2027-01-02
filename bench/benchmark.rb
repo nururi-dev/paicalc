@@ -105,3 +105,36 @@ measure("Scoring.evaluate (Complex Chin.)", 10_000) do
     win_tile: PaiCalc::Tile::M5, context: chinitsu_context
   )
 end
+
+# Sanma, chosen the way an application does: once, as the default of every call below
+PaiCalc.boot!(players: :three)
+sanma_m, sanma_p, sanma_s, sanma_z = PaiCalc::Hand.parse("19m2457p13468s12z")
+sanma_drawn_m, sanma_drawn_p, sanma_drawn_s, sanma_drawn_z = PaiCalc::Hand.parse("9m135679p14566s77z")
+sanma_pinfu_m, sanma_pinfu_p, sanma_pinfu_s, sanma_pinfu_z = PaiCalc::Hand.parse("234067p23455678s")
+sanma_context = PaiCalc::Scoring.pack_context(
+  win_conditions: PaiCalc::Scoring::CONTEXT_RIICHI | PaiCalc::Scoring::CONTEXT_TSUMO,
+  round_wind: PaiCalc::Scoring::WIND_EAST,
+  seat_wind: PaiCalc::Scoring::WIND_SOUTH,
+  dora_count: 2
+)
+
+measure("Sanma Shanten.calculate", 200_000) do
+  PaiCalc::Shanten.calculate(manzu: sanma_m, pinzu: sanma_p, souzu: sanma_s, zihai: sanma_z)
+end
+measure("Sanma Shanten.regular", 200_000) do
+  PaiCalc::Shanten.regular(manzu: sanma_m, pinzu: sanma_p, souzu: sanma_s, zihai: sanma_z)
+end
+measure("Sanma Waits.effective_tiles_mask", 20_000) do
+  PaiCalc::Waits.effective_tiles_mask(manzu: sanma_m, pinzu: sanma_p, souzu: sanma_s, zihai: sanma_z)
+end
+measure("Sanma Waits.best_discards_mask", 20_000) do
+  PaiCalc::Waits.best_discards_mask(
+    manzu: sanma_drawn_m, pinzu: sanma_drawn_p, souzu: sanma_drawn_s, zihai: sanma_drawn_z
+  )
+end
+measure("Sanma Scoring.evaluate (Pinfu)", 50_000) do
+  PaiCalc::Scoring.evaluate(
+    manzu: sanma_pinfu_m, pinzu: sanma_pinfu_p, souzu: sanma_pinfu_s, zihai: sanma_pinfu_z,
+    win_tile: PaiCalc::Tile::P4, context: sanma_context
+  )
+end
