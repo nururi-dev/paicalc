@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "objspace"
 require "paicalc"
 
 WARMUP_ITERATIONS = 1_000
@@ -21,7 +22,7 @@ boot_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 PaiCalc.boot!
 boot_finished_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 boot_source = PaiCalc::LUT.loaded_from_cache? ? "cache" : "built"
-lut_bytes = PaiCalc::LUT.patterns.bytesize + (PaiCalc::LUT.tables.size * 8)
+lut_bytes = ObjectSpace.memsize_of(PaiCalc::LUT.patterns) + ObjectSpace.memsize_of(PaiCalc::LUT.tables)
 puts format("[Boot] LUT ready in %.1f ms (%s, %.1f MB)",
             (boot_finished_at - boot_started_at) * 1_000, boot_source, lut_bytes / 1_000_000.0)
 puts

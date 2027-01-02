@@ -54,8 +54,8 @@ class LutCacheTest < Minitest::Test
       valid_cache = File.binread(path)
 
       {
-        "cut inside the patterns" => valid_cache.byteslice(0, 1_000),
-        "cut inside the tables" => valid_cache.byteslice(0, valid_cache.bytesize - 8),
+        "cut in half" => valid_cache.byteslice(0, valid_cache.bytesize / 2),
+        "last byte missing" => valid_cache.byteslice(0...-1),
         "trailing byte" => "#{valid_cache}x"
       }.each do |damage, bytes|
         File.binwrite(path, bytes)
