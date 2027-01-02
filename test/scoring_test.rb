@@ -361,6 +361,46 @@ class ScoringTest < Minitest::Test
                  )
   end
 
+  def test_chinitsu_is_6_han_closed_and_5_han_open
+    # 111m 345m 567m 888m 99m, Ron on 3m -> Chinitsu only
+    ron_context = Scoring.pack_context(round_wind: Scoring::WIND_EAST, seat_wind: Scoring::WIND_SOUTH)
+
+    manzu, pinzu, souzu, zihai = Hand.parse("11134556788899m")
+    closed_hand = { manzu:, pinzu:, souzu:, zihai:, win_tile: Tile::M3, context: ron_context }
+    assert_equal Scoring::YAKU_CHINITSU, Scoring.yaku_mask(**closed_hand)
+    assert_equal 6, Scoring.han(Scoring.evaluate(**closed_hand))
+
+    # The same hand with 888m called as a pon
+    manzu, pinzu, souzu, zihai = Hand.parse("11134556799m")
+    pon = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M8)
+    open_hand = { manzu:, pinzu:, souzu:, zihai:, fixed_melds: pon, win_tile: Tile::M3, context: ron_context }
+    assert_equal Scoring::YAKU_CHINITSU, Scoring.yaku_mask(**open_hand)
+    assert_equal 5, Scoring.han(Scoring.evaluate(**open_hand))
+  end
+
+  def test_tenhou_and_chiihou_require_tsumo_and_matching_seat
+    both_flags = Scoring::CONTEXT_TENHOU | Scoring::CONTEXT_CHIIHOU
+    hands = {
+      "kokushi" => ["19m19p19s12345677z", Tile::EAST],
+      "chiitoitsu" => ["1133m5577p2299s11z", Tile::M1],
+      "regular" => ["123456789m22s555z", Tile::S2]
+    }
+
+    hands.each do |form, (tiles, win_tile)|
+      manzu, pinzu, souzu, zihai = Hand.parse(tiles)
+      hand = { manzu:, pinzu:, souzu:, zihai:, win_tile: }
+
+      # With both flags set, the seat alone decides which yaku applies
+      tsumo = Scoring::CONTEXT_TSUMO | both_flags
+      assert_equal Scoring::YAKU_TENHOU, blessing_yaku(hand, tsumo, Scoring::WIND_EAST), "#{form}: dealer tsumo"
+      assert_equal Scoring::YAKU_CHIIHOU, blessing_yaku(hand, tsumo, Scoring::WIND_SOUTH), "#{form}: non-dealer tsumo"
+
+      # A ron never qualifies, even with the flags set
+      assert_equal 0, blessing_yaku(hand, both_flags, Scoring::WIND_EAST), "#{form}: dealer ron"
+      assert_equal 0, blessing_yaku(hand, both_flags, Scoring::WIND_SOUTH), "#{form}: non-dealer ron"
+    end
+  end
+
   def test_invalid_win_tile_rejected_for_all_hand_forms
     ron_context = Scoring.pack_context(round_wind: Scoring::WIND_EAST, seat_wind: Scoring::WIND_SOUTH)
 
@@ -403,5 +443,12 @@ class ScoringTest < Minitest::Test
     assert_equal 16_000 + (255 * 100), Scoring.dealer_pay(overflow_result)
     assert_equal 8_000 + (255 * 100), Scoring.non_dealer_pay(overflow_result)
     assert_equal 32_000 + (255 * 300), Scoring.total_points(overflow_result)
+  end
+
+  private
+
+  def blessing_yaku(hand, win_conditions, seat_wind)
+    context = Scoring.pack_context(win_conditions:, round_wind: Scoring::WIND_EAST, seat_wind:)
+    Scoring.yaku_mask(**hand, context:) & (Scoring::YAKU_TENHOU | Scoring::YAKU_CHIIHOU)
   end
 end
