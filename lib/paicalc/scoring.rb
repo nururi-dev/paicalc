@@ -26,6 +26,9 @@ module PaiCalc
     SEQUENCE_MAX_START_RANK = Tile::SEQUENCE_MAX_START_RANK
 
     MAX_MELDS = Hand::MAX_MELDS
+    TILES_PER_MELD = Hand::TILES_PER_MELD
+    HEAD_TILES = Hand::HEAD_TILES
+    TRIPLET_TILES = Hand::TRIPLET_TILES
     COUNT_SHIFT_BASE = Hand::COUNT_SHIFT_BASE
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
@@ -314,7 +317,7 @@ module PaiCalc
                      :EAST_TILE, :NORTH_TILE, :DRAGON_START,
                      :WHITE_DRAGON_TILE, :GREEN_DRAGON_TILE, :RED_DRAGON_TILE,
                      :TERMINAL_LOW_RANK, :TERMINAL_HIGH_RANK, :SEQUENCE_MAX_START_RANK,
-                     :MAX_MELDS,
+                     :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES, :TRIPLET_TILES,
                      :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
@@ -550,8 +553,9 @@ module PaiCalc
 
     def evaluate_kokushi(manzu:, pinzu:, souzu:, zihai:, scoring_context:, result_mode:)
       win_tile = (scoring_context >> SCORING_WIN_TILE_SHIFT) & SCORING_WIN_TILE_MASK
-      pure_thirteen_wait = (Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: win_tile) == 2)
-      yaku = pure_thirteen_wait ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
+      win_tile_completes_head =
+        (Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: win_tile) == HEAD_TILES)
+      yaku = win_tile_completes_head ? YAKU_KOKUSHI_13 : YAKU_KOKUSHI
       yaku |= YAKU_TENHOU if (scoring_context & CONTEXT_TENHOU) != 0
       yaku |= YAKU_CHIIHOU if (scoring_context & CONTEXT_CHIIHOU) != 0
       return yaku if result_mode == RESULT_MODE_YAKU
@@ -606,7 +610,7 @@ module PaiCalc
 
       rank = 0
       while rank < rank_limit
-        if ((target_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= 2
+        if ((target_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= HEAD_TILES
           candidate_score = evaluate_head_candidate(
             manzu_counts:, pinzu_counts:, souzu_counts:, zihai_counts:, head_suit:, head_rank: rank, base_melds:,
             all_tiles_mask:, scoring_context:, result_mode: RESULT_MODE_SCORE
@@ -636,7 +640,7 @@ module PaiCalc
       manzu_counts:, pinzu_counts:, souzu_counts:, zihai_counts:, head_suit:, head_rank:, base_melds:, all_tiles_mask:,
       scoring_context:, result_mode:
     )
-      pair_delta = 2 << (head_rank * COUNT_BITS)
+      pair_delta = HEAD_TILES << (head_rank * COUNT_BITS)
       remaining_manzu = subtract_pair_if_suit(manzu_counts, head_suit:, suit_offset: MANZU_OFFSET, pair_delta:)
       remaining_pinzu = subtract_pair_if_suit(pinzu_counts, head_suit:, suit_offset: PINZU_OFFSET, pair_delta:)
       remaining_souzu = subtract_pair_if_suit(souzu_counts, head_suit:, suit_offset: SOUZU_OFFSET, pair_delta:)
@@ -657,15 +661,19 @@ module PaiCalc
     # A valid regular hand has exactly one suit with total % 3 == 2 (the head suit)
     # and the other three suits with total % 3 == 0.
     def identify_head_suit_offset(manzu:, pinzu:, souzu:, zihai:)
-      manzu_remainder = Hand.suit_total(manzu) % 3
-      pinzu_remainder = Hand.suit_total(pinzu) % 3
-      souzu_remainder = Hand.suit_total(souzu) % 3
-      zihai_remainder = Hand.suit_total(zihai) % 3
+      manzu_remainder = Hand.suit_total(manzu) % TILES_PER_MELD
+      pinzu_remainder = Hand.suit_total(pinzu) % TILES_PER_MELD
+      souzu_remainder = Hand.suit_total(souzu) % TILES_PER_MELD
+      zihai_remainder = Hand.suit_total(zihai) % TILES_PER_MELD
 
-      return MANZU_OFFSET if (manzu_remainder == 2) && (pinzu_remainder | souzu_remainder | zihai_remainder).zero?
-      return PINZU_OFFSET if (pinzu_remainder == 2) && (manzu_remainder | souzu_remainder | zihai_remainder).zero?
-      return SOUZU_OFFSET if (souzu_remainder == 2) && (manzu_remainder | pinzu_remainder | zihai_remainder).zero?
-      return ZIHAI_OFFSET if (zihai_remainder == 2) && (manzu_remainder | pinzu_remainder | souzu_remainder).zero?
+      return MANZU_OFFSET if (manzu_remainder == HEAD_TILES) &&
+                             (pinzu_remainder | souzu_remainder | zihai_remainder).zero?
+      return PINZU_OFFSET if (pinzu_remainder == HEAD_TILES) &&
+                             (manzu_remainder | souzu_remainder | zihai_remainder).zero?
+      return SOUZU_OFFSET if (souzu_remainder == HEAD_TILES) &&
+                             (manzu_remainder | pinzu_remainder | zihai_remainder).zero?
+      return ZIHAI_OFFSET if (zihai_remainder == HEAD_TILES) &&
+                             (manzu_remainder | pinzu_remainder | souzu_remainder).zero?
 
       NO_HEAD_FOUND
     end
@@ -770,7 +778,7 @@ module PaiCalc
       rank = 0
       while rank < ZIHAI_RANK_COUNT
         copies = (zihai_counts >> (rank * COUNT_BITS)) & COUNT_MASK
-        if copies == 3
+        if copies == TRIPLET_TILES
           triplet_meld = (ZIHAI_OFFSET + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
           packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
@@ -788,7 +796,7 @@ module PaiCalc
       mask = 0
       rank = 0
       while rank <= SEQUENCE_MAX_START_RANK
-        mask |= (1 << rank) if ((suit_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= 3
+        mask |= (1 << rank) if ((suit_counts >> (rank * COUNT_BITS)) & COUNT_MASK) >= TRIPLET_TILES
         rank += 1
       end
       mask
@@ -806,12 +814,12 @@ module PaiCalc
         copies = (remaining_counts >> (rank * COUNT_BITS)) & COUNT_MASK
 
         if (triplet_rank_subset & (1 << rank)) != 0
-          return DECOMPOSITION_INVALID if copies < 3
+          return DECOMPOSITION_INVALID if copies < TRIPLET_TILES
 
           triplet_meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
           packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
-          copies -= 3
+          copies -= TRIPLET_TILES
         end
 
         if copies > 0
@@ -836,7 +844,7 @@ module PaiCalc
 
       while rank < SUIT_RANK_COUNT
         copies = (remaining_counts >> (rank * COUNT_BITS)) & COUNT_MASK
-        if copies == 3
+        if copies == TRIPLET_TILES
           triplet_meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
           packed |= (triplet_meld << (offset * PACKED_MELD_BITS))
           offset += 1
