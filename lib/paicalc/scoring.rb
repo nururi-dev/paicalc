@@ -851,7 +851,10 @@ module PaiCalc
 
       slot_index = fixed_meld_count
       while slot_index < MAX_MELDS
-        meld = (packed_melds >> (slot_index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
+        # Advance first so that every `next` moves on; below, use only `current_index`.
+        current_index = slot_index
+        slot_index += 1
+        meld = (packed_melds >> (current_index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
 
@@ -860,22 +863,19 @@ module PaiCalc
           ron_opened_index = NO_RON_OPENED_MELD
         elsif (meld_type == PACKED_TRIPLET_CLOSED) && (base == win_tile)
           wait_type = WAIT_SHANPON
-          ron_opened_index = tsumo ? NO_RON_OPENED_MELD : slot_index
+          ron_opened_index = tsumo ? NO_RON_OPENED_MELD : current_index
         else
-          slot_index += 1
           next
         end
 
         candidate = score_candidate(packed_melds, head, wait_type, ron_opened_index, all_tiles_mask, scoring_context)
         rank = score_rank(candidate)
-        if rank > best_rank
-          best_rank = rank
-          best_score = candidate
-          best_wait_type = wait_type
-          best_ron_opened_index = ron_opened_index
-        end
+        next if rank <= best_rank
 
-        slot_index += 1
+        best_rank = rank
+        best_score = candidate
+        best_wait_type = wait_type
+        best_ron_opened_index = ron_opened_index
       end
 
       return 0 if best_score.zero?
