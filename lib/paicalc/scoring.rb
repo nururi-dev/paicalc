@@ -43,6 +43,8 @@ module PaiCalc
     CONTEXT_HAITEI        = 1 << 4
     CONTEXT_RINSHAN       = 1 << 5
     CONTEXT_CHANKAN       = 1 << 6
+    # The caller must check that this is the winner's first draw and that no call
+    # (including a closed quad or kita) came before it. Scoring cannot see either.
     CONTEXT_TENHOU        = 1 << 7
     CONTEXT_CHIIHOU       = 1 << 8
 
