@@ -1,0 +1,138 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require_relative "sanma_oracle"
+
+class SanmaTest < Minitest::Test
+  include PaiCalc
+
+  RANDOM_SEED = 2027_0112
+  RANDOM_TRIAL_COUNT = 400
+  WALL = SanmaOracle::KINDS.flat_map { |kind| [kind] * 4 }.freeze
+  MANZU = ([Tile::M1, Tile::M9] * 4).freeze
+  INVALID_PLAYERS = [3, 4, "three", :two, nil].freeze
+
+  def setup
+    @oracle = SanmaOracle.new
+  end
+
+  # --- Choice of the rules ---
+
+  def test_players_argument_selects_the_rules
+    assert_equal four_player_answers, answers
+    assert_equal four_player_answers, answers(players: :four)
+    assert_equal sanma_answers, answers(players: :three)
+  end
+
+  def test_invalid_players_raise
+    INVALID_PLAYERS.each do |players|
+      rule_dependent_calls(players:).each do |name, call|
+        assert_raises(ArgumentError, "#{name} with #{players.inspect}") { call.call }
+      end
+    end
+  end
+
+  # --- Comparison with a brute-force search over the 27 tile kinds ---
+
+  def test_hands_from_the_issue
+    hand = suits("11119999m77p345s")
+    assert_equal 1, Shanten.calculate(**hand, players: :four)
+    assert_equal 2, Shanten.calculate(**hand, players: :three)
+  end
+
+  def test_special_hands_match_bruteforce
+    %w[
+      1111m9999m11112z 1111m222p333p4447z 11119999m77p345s 1111m9999m111122z 11m99m1234567p89s 1111m234567p789s
+      1199m2288p3377s1z 1199m2288p337s15z 1111m2288p3377s1z 199m2288p3377s12z 11112222p3333s44z
+      19m19p19s1234567z 119m19p19s123456z 19m19p19s12345677z 1999m19p19s123456z 9m19p19s12345677z 1199m19p19s12345z
+      119m19p19s1234567z 1199m2288p3377s11z 111999m123p456s11z
+      19999m777p22s4444z 1111999m77s3333z
+    ].each do |mpsz|
+      assert_matches_bruteforce(tiles_of(mpsz), 0)
+    end
+  end
+
+  def test_random_hands_match_bruteforce
+    rng = Random.new(RANDOM_SEED)
+    RANDOM_TRIAL_COUNT.times do |trial|
+      meld_count = trial % 5
+      # Every other wall is small, so those hands hold many 1m and 9m, up to all four copies.
+      wall = trial.even? ? WALL : MANZU + WALL.sample(16, random: rng)
+      closed = draw(wall.shuffle(random: rng), [], (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
+      assert_matches_bruteforce(closed, meld_count)
+    end
+  end
+
+  def test_random_hands_near_chiitoitsu_and_kokushi_match_bruteforce
+    rng = Random.new(RANDOM_SEED)
+    200.times do |trial|
+      near_chiitoitsu = SanmaOracle::KINDS.sample(6, random: rng) * 2
+      near_kokushi = SanmaOracle::ORPHANS.sample(11, random: rng)
+      base = trial.even? ? near_chiitoitsu : near_kokushi
+      size = 13 + (trial / 2 % 2)
+      assert_matches_bruteforce(base + draw(WALL.shuffle(random: rng), base, size - base.size), 0)
+    end
+  end
+
+  private
+
+  HAND = "11119999m77p345s"
+  private_constant :HAND
+
+  def rule_dependent_calls(**)
+    hand = suits(HAND)
+    {
+      calculate: -> { Shanten.calculate(**hand, **) },
+      regular: -> { Shanten.regular(**hand, **) }
+    }
+  end
+
+  def answers(**) = rule_dependent_calls(**).transform_values(&:call)
+
+  def four_player_answers
+    {
+      calculate: 1, regular: 1
+    }
+  end
+
+  def sanma_answers
+    {
+      calculate: 2, regular: 2
+    }
+  end
+
+  def suits(mpsz) = %i[manzu pinzu souzu zihai].zip(Hand.parse(mpsz)).to_h
+
+  # Takes `size` tiles from the wall in order, skipping a tile once 4 copies are in use.
+  def draw(wall, used, size)
+    drawn = []
+    wall.each do |kind|
+      break if drawn.size == size
+
+      drawn << kind if (used.count(kind) + drawn.count(kind)) < 4
+    end
+    drawn
+  end
+
+  def assert_matches_bruteforce(closed, meld_count)
+    counts = tally(closed)
+    hand = suits_from(closed)
+    message = "#{Hand.format(**hand)}, melds=#{meld_count}"
+
+    assert_equal @oracle.shanten(counts, meld_count),
+                 Shanten.calculate(**hand, fixed_melds: meld_count, players: :three), message
+    assert_equal @oracle.regular(counts, meld_count),
+                 Shanten.regular(**hand, fixed_melds: meld_count, players: :three), message
+  end
+
+  def tally(tiles) = Array.new(Tile::TILE_KIND_COUNT) { |kind| tiles.count(kind) }
+
+  def suits_from(tiles)
+    suits(tiles.map { |kind| Tile.name(kind) }.join)
+  end
+
+  def tiles_of(mpsz)
+    hand = suits(mpsz)
+    Tile::TILE_KIND_COUNT.times.flat_map { |tile_id| [tile_id] * Hand.tile_count_by_id(**hand, tile_id:) }
+  end
+end
