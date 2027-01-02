@@ -109,6 +109,67 @@ class SanmaTest < Minitest::Test
     assert_equal 3, Scoring.count_dora(**suits("123456p11s"), dora_indicator: Tile::M1, melds:, players: :three)
   end
 
+  # --- Points ---
+
+  # Pinfu + tanyao: 3 han 20 fu with tsumo, 2 han 30 fu with ron.
+  # [win, seat wind, honba] => [dealer_pay, non_dealer_pay, total_points]
+  POINTS = {
+    [:tsumo, Scoring::WIND_EAST, 0] => [0, 1300, 2600],
+    [:tsumo, Scoring::WIND_EAST, 1] => [0, 1400, 2800],
+    [:tsumo, Scoring::WIND_SOUTH, 0] => [1300, 700, 2000],
+    [:tsumo, Scoring::WIND_SOUTH, 1] => [1400, 800, 2200],
+    [:ron, Scoring::WIND_EAST, 0] => [2900, 0, 2900],
+    [:ron, Scoring::WIND_EAST, 2] => [3300, 0, 3300],
+    [:ron, Scoring::WIND_SOUTH, 0] => [2000, 0, 2000],
+    [:ron, Scoring::WIND_SOUTH, 2] => [2400, 0, 2400]
+  }.freeze
+
+  def test_points
+    POINTS.each do |(win, seat_wind, honba), expected|
+      win_conditions = (win == :tsumo) ? Scoring::CONTEXT_TSUMO : 0
+      context = Scoring.pack_context(win_conditions:, seat_wind:, honba:, players: :three)
+      result = Scoring.evaluate(**suits("234567p23455678s"), win_tile: Tile::P4, context:)
+      assert_equal expected, payments(result), "#{win}, seat wind #{seat_wind}, #{honba} honba"
+    end
+  end
+
+  def test_points_of_kokushi_and_chiitoitsu
+    context = Scoring.pack_context(
+      win_conditions: Scoring::CONTEXT_TSUMO, seat_wind: Scoring::WIND_SOUTH, players: :three
+    )
+    kokushi = Scoring.evaluate(**suits("19m19p19s12345677z"), win_tile: Tile::M1, context:)
+    assert_equal [16_000, 8_000, 24_000], payments(kokushi)
+
+    # Chiitoitsu + tsumo: 3 han 25 fu
+    chiitoitsu = Scoring.evaluate(**suits("1199m2288p3377s11z"), win_tile: Tile::M1, context:)
+    assert_equal [1600, 800, 2400], payments(chiitoitsu)
+  end
+
+  def test_evaluate_reads_the_players_from_the_context
+    win_conditions = Scoring::CONTEXT_TSUMO
+    hand = suits("234567p23455678s")
+    four = Scoring.pack_context(win_conditions:, players: :four)
+    three = Scoring.pack_context(win_conditions:, players: :three)
+    yaku = Scoring::YAKU_PINFU | Scoring::YAKU_TANYAO | Scoring::YAKU_MENZEN_TSUMO
+
+    assert_equal 3900, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: four))
+    assert_equal 2600, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: three))
+    assert_equal yaku, Scoring.yaku_mask(**hand, win_tile: Tile::P4, context: three)
+  end
+
+  def test_context_fields_do_not_overlap_at_their_limits
+    # North is the last wind, and red dragon the last tile, so every field below is at its limit.
+    quads = [Tile::P1, Tile::S1, Tile::WHITE_DRAGON, Tile::GREEN_DRAGON]
+    melds = quads.reduce(0) { |melds, base_tile| Hand.add_meld(melds:, type: Hand::MELD_CLOSED_QUAD, base_tile:) }
+    context = Scoring.pack_context(
+      win_conditions: Scoring::CONTEXT_TSUMO, round_wind: Scoring::WIND_NORTH, seat_wind: Scoring::WIND_NORTH,
+      dora_count: 63, honba: 255, players: :three
+    )
+    result = Scoring.evaluate(**suits("77z"), melds:, win_tile: Tile::RED_DRAGON, context:)
+    assert_equal 2, Scoring.yakuman_count(result) # suukantsu + suuankou tanki
+    assert_equal [32_000 + 25_500, 16_000 + 25_500, 48_000 + 51_000], payments(result)
+  end
+
   private
 
   HAND = "11119999m77p345s"
@@ -122,6 +183,7 @@ class SanmaTest < Minitest::Test
       regular: -> { Shanten.regular(**hand, **) },
       effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, **) },
       best_discards_mask: -> { Waits.best_discards_mask(**suits(DRAWN_HAND), **) },
+      pack_context: -> { dealer_tsumo_points(**) },
       dora_for: -> { Scoring.dora_for(Tile::M1, **) },
       count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, **) }
     }
@@ -133,7 +195,7 @@ class SanmaTest < Minitest::Test
     {
       calculate: 1, regular: 1,
       effective_tiles_mask: Tile.parse_mask("2378m"), best_discards_mask: Tile.parse_mask("19m7s"),
-      dora_for: Tile::M2, count_dora: 0
+      pack_context: 3900, dora_for: Tile::M2, count_dora: 0
     }
   end
 
@@ -141,11 +203,18 @@ class SanmaTest < Minitest::Test
     {
       calculate: 2, regular: 2,
       effective_tiles_mask: Tile::SANMA_MASK ^ Tile.parse_mask("19m"), best_discards_mask: Tile.parse_mask("19m"),
-      dora_for: Tile::M9, count_dora: 4
+      pack_context: 2600, dora_for: Tile::M9, count_dora: 4
     }
   end
 
+  def dealer_tsumo_points(**)
+    context = Scoring.pack_context(win_conditions: Scoring::CONTEXT_TSUMO, **)
+    Scoring.total_points(Scoring.evaluate(**suits("234567p23455678s"), win_tile: Tile::P4, context:))
+  end
+
   def suits(mpsz) = %i[manzu pinzu souzu zihai].zip(Hand.parse(mpsz)).to_h
+
+  def payments(result) = [Scoring.dealer_pay(result), Scoring.non_dealer_pay(result), Scoring.total_points(result)]
 
   # Takes `size` tiles from the wall in order, skipping a tile once 4 copies are in use.
   def draw(wall, used, size)
