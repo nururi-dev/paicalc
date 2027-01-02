@@ -145,7 +145,7 @@ module PaiCalc
       manzu, pinzu, souzu, zihai = Hand.parse(token)
       total = Hand.total_tiles(manzu:, pinzu:, souzu:, zihai:)
       present = Hand.present_mask(manzu:, pinzu:, souzu:, zihai:)
-      kind_count = present.to_s(2).count("1")
+      kind_count = Waits.popcount(present)
       red_count = Hand.red_dora_count(manzu) + Hand.red_dora_count(pinzu) + Hand.red_dora_count(souzu)
       [total, present, kind_count, red_count]
     end

@@ -25,6 +25,7 @@ module PaiCalc
     TERMINAL_HIGH_RANK = Tile::TERMINAL_HIGH_RANK
     SEQUENCE_MAX_START_RANK = Tile::SEQUENCE_MAX_START_RANK
 
+    MAX_MELDS = Hand::MAX_MELDS
     COUNT_SHIFT_BASE = Hand::COUNT_SHIFT_BASE
     COUNT_BITS = Hand::COUNT_BITS_PER_RANK
     COUNT_MASK = Hand::COUNT_MASK
@@ -160,7 +161,6 @@ module PaiCalc
     SUBSET_EXHAUSTED = -1
     NO_RON_OPENED_MELD = -1
     NO_HEAD_FOUND = -1
-    MELD_GOAL = 4
 
     RESULT_MODE_SCORE = :score
     RESULT_MODE_YAKU  = :yaku
@@ -305,6 +305,7 @@ module PaiCalc
                      :EAST_TILE, :NORTH_TILE, :DRAGON_START,
                      :WHITE_DRAGON_TILE, :GREEN_DRAGON_TILE, :RED_DRAGON_TILE,
                      :TERMINAL_LOW_RANK, :TERMINAL_HIGH_RANK, :SEQUENCE_MAX_START_RANK,
+                     :MAX_MELDS,
                      :COUNT_SHIFT_BASE, :COUNT_BITS, :COUNT_MASK, :SUIT_COUNTS_MASK, :ZIHAI_COUNTS_MASK,
                      :SUIT_MASK_9, :TOTAL_SHIFT, :TOTAL_MASK,
                      :CONTEXT_CONDITIONS_MASK, :CONTEXT_WIND_MASK, :CONTEXT_DORA_MASK, :CONTEXT_HONBA_MASK,
@@ -332,7 +333,7 @@ module PaiCalc
                      :PACKED_MELD_BITS, :PACKED_MELD_MASK, :PACKED_MELD_BASE_MASK,
                      :PACKED_MELD_TYPE_SHIFT, :PACKED_MELD_TYPE_MASK,
                      :DECOMPOSITION_COUNT_SHIFT, :DECOMPOSITION_MELDS_MASK, :DECOMPOSITION_INVALID, :SUBSET_EXHAUSTED,
-                     :NO_RON_OPENED_MELD, :NO_HEAD_FOUND, :MELD_GOAL,
+                     :NO_RON_OPENED_MELD, :NO_HEAD_FOUND,
                      :RESULT_MODE_SCORE, :RESULT_MODE_YAKU,
                      :CHUUREN_NONE, :CHUUREN_NORMAL, :CHUUREN_PURE_NINE,
                      :ITTSUU_SEQUENCE_MASK, :EDGE_SEQUENCE_SUIT_MASK, :EDGE_SEQUENCE_MASK,
@@ -658,7 +659,7 @@ module PaiCalc
     def best_suit_decomposition(current_suit, next_suit, after_next_suit, suit_offset,
                                 prior_decomposition, head, all_tiles_mask, scoring_context, floor_rank, result_mode)
       if (suit_offset == ZIHAI_OFFSET) || (current_suit | next_suit | after_next_suit).zero?
-        return 0 unless (prior_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MELD_GOAL
+        return 0 unless (prior_decomposition >> DECOMPOSITION_COUNT_SHIFT) == MAX_MELDS
 
         packed_melds = prior_decomposition & DECOMPOSITION_MELDS_MASK
         candidate_score = best_wait_for_decomposition(
@@ -831,7 +832,7 @@ module PaiCalc
       end
 
       slot_index = fixed_meld_count
-      while slot_index < MELD_GOAL
+      while slot_index < MAX_MELDS
         meld = (packed_melds >> (slot_index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = (meld >> PACKED_MELD_TYPE_SHIFT) & PACKED_MELD_TYPE_MASK
@@ -914,7 +915,7 @@ module PaiCalc
       quad_count = 0
 
       index = 0
-      while index < MELD_GOAL
+      while index < MAX_MELDS
         meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         base = meld & PACKED_MELD_BASE_MASK
         meld_type = effective_meld_type(meld, index, ron_opened_index)
@@ -932,8 +933,8 @@ module PaiCalc
 
       dragon_bits = triplet_mask & DRAGON_TILES_MASK
       wind_bits = triplet_mask & WIND_TILES_MASK
-      dragon_triplets = dragon_bits.zero? ? 0 : popcount(dragon_bits)
-      wind_triplets = wind_bits.zero? ? 0 : popcount(wind_bits)
+      dragon_triplets = dragon_bits.zero? ? 0 : Waits.popcount(dragon_bits)
+      wind_triplets = wind_bits.zero? ? 0 : Waits.popcount(wind_bits)
 
       yakuman = evaluate_yakuman(
         all_tiles_mask, head, wait_type, scoring_context,
@@ -951,13 +952,13 @@ module PaiCalc
 
       pinfu_eligible =
         menzen &&
-        (sequence_count == MELD_GOAL) &&
+        (sequence_count == MAX_MELDS) &&
         (wait_type == WAIT_RYANMEN) &&
         !yakuhai_tile?(head, round_wind, seat_wind)
       yaku |= YAKU_PINFU if pinfu_eligible
       yaku |= YAKU_TANYAO if (all_tiles_mask & Tile::NON_SIMPLE_MASK).zero?
 
-      if menzen && (sequence_count >= 2) && (popcount(sequence_mask) < sequence_count)
+      if menzen && (sequence_count >= 2) && (Waits.popcount(sequence_mask) < sequence_count)
         yaku |= peikou_yaku_for(packed_melds)
       end
 
@@ -1018,12 +1019,12 @@ module PaiCalc
       yakuman = 0
       yakuman |= YAKU_TENHOU if ((scoring_context & CONTEXT_TENHOU) != 0) && dealer && tsumo && no_fixed_melds
       yakuman |= YAKU_CHIIHOU if ((scoring_context & CONTEXT_CHIIHOU) != 0) && !dealer && tsumo && no_fixed_melds
-      if closed_triplet_count == MELD_GOAL
+      if closed_triplet_count == MAX_MELDS
         yakuman |= ((wait_type == WAIT_TANKI) ? YAKU_SUUANKOU_TANKI : YAKU_SUUANKOU)
       end
       yakuman |= YAKU_DAISANGEN if dragon_triplets == 3
       wind_head = (head >= EAST_TILE) && (head <= NORTH_TILE)
-      if wind_triplets == MELD_GOAL
+      if wind_triplets == MAX_MELDS
         yakuman |= YAKU_DAISUUSHII
       elsif (wind_triplets == 3) && wind_head
         yakuman |= YAKU_SHOUSUUSHII
@@ -1033,7 +1034,7 @@ module PaiCalc
       yakuman |= YAKU_CHINROUTOU if (all_tiles_mask & ~Tile::TERMINAL_MASK).zero?
       yakuman |= YAKU_CHUUREN_9 if chuuren_grade == CHUUREN_PURE_NINE
       yakuman |= YAKU_CHUUREN if chuuren_grade == CHUUREN_NORMAL
-      yakuman |= YAKU_SUUKANTSU if quad_count == MELD_GOAL
+      yakuman |= YAKU_SUUKANTSU if quad_count == MAX_MELDS
       yakuman
     end
     private_class_method :evaluate_yakuman
@@ -1103,7 +1104,7 @@ module PaiCalc
     def melds_fu(packed_melds, ron_opened_index)
       fu = 0
       index = 0
-      while index < MELD_GOAL
+      while index < MAX_MELDS
         meld = (packed_melds >> (index * PACKED_MELD_BITS)) & PACKED_MELD_MASK
         meld_type = effective_meld_type(meld, index, ron_opened_index)
         if (meld_type != PACKED_SEQUENCE_CLOSED) && (meld_type != PACKED_SEQUENCE_OPEN)
@@ -1294,33 +1295,23 @@ module PaiCalc
     end
     private_class_method :detect_chuuren
 
-    def popcount(bits)
-      count = 0
-      until bits.zero?
-        bits &= (bits - 1)
-        count += 1
-      end
-      count
-    end
-    private_class_method :popcount
-
     def count_yakuman_bits(yaku)
       bits = yaku & YAKUMAN_ONLY_MASK
-      bits.zero? ? 0 : popcount(bits)
+      bits.zero? ? 0 : Waits.popcount(bits)
     end
     private_class_method :count_yakuman_bits
 
     def count_normal_han(yaku, menzen)
-      han = popcount(yaku & YAKU_1HAN_MASK)
+      han = Waits.popcount(yaku & YAKU_1HAN_MASK)
 
       fixed_2han = yaku & YAKU_2HAN_FIXED_MASK
-      han += popcount(fixed_2han) * 2 unless fixed_2han.zero?
+      han += Waits.popcount(fixed_2han) * 2 unless fixed_2han.zero?
 
       kuisagari_2han = yaku & YAKU_2HAN_KUISAGARI_MASK
-      han += popcount(kuisagari_2han) * (menzen ? 2 : 1) unless kuisagari_2han.zero?
+      han += Waits.popcount(kuisagari_2han) * (menzen ? 2 : 1) unless kuisagari_2han.zero?
 
       kuisagari_3han = yaku & YAKU_3HAN_KUISAGARI_MASK
-      han += popcount(kuisagari_3han) * (menzen ? 3 : 2) unless kuisagari_3han.zero?
+      han += Waits.popcount(kuisagari_3han) * (menzen ? 3 : 2) unless kuisagari_3han.zero?
 
       han += 3 if (yaku & YAKU_RYANPEIKOU) != 0
       han += (menzen ? 6 : 5) if (yaku & YAKU_CHINITSU) != 0

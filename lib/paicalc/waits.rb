@@ -55,11 +55,11 @@ module PaiCalc
     ZIHAI_OFFSET = Tile::ZIHAI_OFFSET
     TERMINAL_HIGH_RANK = Tile::TERMINAL_HIGH_RANK
 
-    # SWAR bitmasks for 48-bit parallel popcount (covers all 34 tile bits)
+    # SWAR bitmasks for 48-bit parallel popcount
     POPCOUNT_MASK_1 = 0x555555555555 # alternating 1-bit groups (0101...)
     POPCOUNT_MASK_2 = 0x333333333333 # alternating 2-bit groups (0011...)
     POPCOUNT_MASK_4 = 0x0F0F0F0F0F0F # alternating 4-bit groups (00001111...)
-    POPCOUNT_RESULT_MASK = 0x7F      # max 34 <= 127
+    POPCOUNT_RESULT_MASK = 0x7F      # max 48 <= 127
 
     private_constant :TENPAI, :AGARI, :MAX_MELDS, :TILES_PER_MELD, :HEAD_TILES,
                      :CHIITOITSU_TARGET_PAIRS, :INACTIVE_SHANTEN,
@@ -175,7 +175,8 @@ module PaiCalc
       total
     end
 
-    # Fast SWAR popcount for a 34-bit Fixnum bitmask (0-alloc).
+    # Fast SWAR popcount for a Fixnum bitmask of up to 48 bits (0-alloc).
+    # Covers the 34-bit tile masks and the 45-bit yaku mask of `Scoring`.
     def popcount(mask)
       bits = mask
       bits -= (bits >> 1) & POPCOUNT_MASK_1
