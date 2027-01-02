@@ -173,6 +173,14 @@ class ZeroAllocTest < Minitest::Test
     end
   end
 
+  def test_sanma_dora_zero_alloc
+    manzu, pinzu, souzu, zihai = Hand.parse("999m234p45678s555z")
+    assert_zero_allocations("Dora for sanma") do
+      Scoring.dora_for(Tile::M1, players: :three)
+      Scoring.count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator: Tile::M1, players: :three)
+    end
+  end
+
   def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")

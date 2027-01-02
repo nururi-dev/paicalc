@@ -376,7 +376,12 @@ module PaiCalc
 
     # --- Public Dora Helpers (0-alloc) ---
 
-    def dora_for(dora_indicator)
+    def dora_for(dora_indicator, players: :four)
+      unless players == :four
+        PaiCalc.require_sanma!(players)
+        return Tile::M9 if dora_indicator == Tile::M1
+      end
+
       if dora_indicator < PINZU_OFFSET
         (dora_indicator == (PINZU_OFFSET - 1)) ? MANZU_OFFSET : (dora_indicator + 1)
       elsif dora_indicator < SOUZU_OFFSET
@@ -390,8 +395,8 @@ module PaiCalc
       end
     end
 
-    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0)
-      target = dora_for(dora_indicator)
+    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0, players: :four)
+      target = dora_for(dora_indicator, players:)
       Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(melds, target)
     end
 
