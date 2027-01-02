@@ -44,6 +44,32 @@ class LutCacheTest < Minitest::Test
     PaiCalc.boot!
   end
 
+  def test_incomplete_or_oversized_cache_is_rebuilt
+    Dir.mktmpdir("paicalc_lut_incomplete_test") do |cache_dir|
+      LUT.reset!
+      LUT.build!(cache: true, cache_dir: cache_dir)
+      expected_patterns = LUT.patterns
+      expected_tables = LUT.tables
+      path = LUT.cache_path(cache_dir: cache_dir)
+      valid_cache = File.binread(path)
+
+      {
+        "cut inside the patterns" => valid_cache.byteslice(0, 1_000),
+        "cut inside the tables" => valid_cache.byteslice(0, valid_cache.bytesize - 8),
+        "trailing byte" => "#{valid_cache}x"
+      }.each do |damage, bytes|
+        File.binwrite(path, bytes)
+        LUT.reset!
+        LUT.build!(cache: true, cache_dir: cache_dir)
+        refute LUT.loaded_from_cache?, damage
+        assert_equal expected_patterns, LUT.patterns, damage
+        assert_equal expected_tables, LUT.tables, damage
+      end
+    end
+  ensure
+    PaiCalc.boot!
+  end
+
   def test_cache_bypass_and_unwritable_dir_fallback
     Dir.mktmpdir("paicalc_lut_cache_disabled") do |cache_dir|
       # Explicit cache: false skips reading and writing

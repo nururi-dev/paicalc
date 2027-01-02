@@ -85,7 +85,7 @@ module PaiCalc
     UINT64_BYTES = 8
     CACHE_DIGEST_LENGTH = 12
     CACHE_FILE_PATTERN = /\Alut_\h{#{CACHE_DIGEST_LENGTH}}\.bin(?:\z|\.tmp\.)/
-    EXPECTED_CACHE_BYTES = CACHE_HEADER_BYTES + PATTERNS_BYTES + (TABLES_SIZE * UINT64_BYTES)
+    TABLES_BYTES = TABLES_SIZE * UINT64_BYTES
     TABLE_SOURCE_FILES = [
       __FILE__,
       File.expand_path("tile.rb", __dir__),
@@ -99,7 +99,7 @@ module PaiCalc
                      :SUIT_MELD_CHOICES, :SEQUENCE_START_COUNT,
                      :SLOT_BIT2_MASK, :SLOT_BIT1_MASK, :SLOT_BIT0_MASK, :COUNT_BITS, :COUNT_MASK,
                      :CACHE_MAGIC, :CACHE_HEADER_BYTES, :UINT64_BYTES, :CACHE_DIGEST_LENGTH,
-                     :CACHE_FILE_PATTERN, :EXPECTED_CACHE_BYTES, :TABLE_SOURCE_FILES
+                     :CACHE_FILE_PATTERN, :TABLES_BYTES, :TABLE_SOURCE_FILES
 
     @patterns = nil
     @tables = nil
@@ -191,13 +191,15 @@ module PaiCalc
         return false unless File.file?(path)
 
         File.open(path, "rb") do |file|
-          valid_cache = (file.size == EXPECTED_CACHE_BYTES) && (file.read(CACHE_HEADER_BYTES) == CACHE_MAGIC)
-          return false unless valid_cache
+          return false unless file.read(CACHE_HEADER_BYTES) == CACHE_MAGIC
 
-          patterns = file.read(PATTERNS_BYTES).freeze
-          tables = file.read.unpack("Q<*").freeze
-          @patterns = patterns
-          @tables = tables
+          patterns = file.read(PATTERNS_BYTES)
+          packed_tables = file.read(TABLES_BYTES)
+          complete = (patterns&.bytesize == PATTERNS_BYTES) && (packed_tables&.bytesize == TABLES_BYTES) && file.eof?
+          return false unless complete
+
+          @patterns = patterns.freeze
+          @tables = packed_tables.unpack("Q<*").freeze
         end
         @loaded_from_cache = true
         true
