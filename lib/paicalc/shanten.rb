@@ -33,7 +33,7 @@ module PaiCalc
     module_function
 
     # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_melds == 0).
-    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: :four)
+    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: PaiCalc.players)
       patterns = LUT.patterns
       tables = LUT.tables
       manzu = (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players)
@@ -53,7 +53,7 @@ module PaiCalc
     end
 
     # Computes exact regular (4 melds + 1 head) shanten only.
-    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: :four)
+    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: PaiCalc.players)
       regular_at(
         LUT.patterns,
         LUT.tables,
@@ -76,7 +76,7 @@ module PaiCalc
     end
 
     def agari?(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
-      calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds:) == AGARI
+      calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds:, players: :four) == AGARI
     end
 
     # Returns a 3-bit mask of complete winning forms (AGARI_REGULAR, AGARI_CHIITOITSU, AGARI_KOKUSHI), or 0.

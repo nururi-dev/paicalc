@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+require "rbconfig"
 require_relative "test_helper"
 require_relative "sanma_oracle"
 
@@ -17,23 +19,68 @@ class SanmaTest < Minitest::Test
   INVALID_PLAYERS = [3, 4, "three", :two, nil].freeze
 
   def setup
+    @original_players = PaiCalc.players
     @oracle = SanmaOracle.new
   end
 
-  # --- Choice of the rules ---
+  def teardown
+    PaiCalc.boot!(players: @original_players)
+  end
 
-  def test_players_argument_selects_the_rules
+  # --- Default and override ---
+
+  def test_default_is_four_players
+    script = "require 'paicalc'; print PaiCalc.boot!.players"
+    stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-I", File.expand_path("../lib", __dir__), "-e", script)
+    assert_predicate status, :success?, stderr
+    assert_equal "four", stdout
+  end
+
+  def test_boot_without_players_keeps_the_default
+    PaiCalc.boot!(players: :three)
+    PaiCalc.boot!
+    assert_equal sanma_answers, answers
+    PaiCalc.boot!(players: :four)
+    PaiCalc.boot!
     assert_equal four_player_answers, answers
-    assert_equal four_player_answers, answers(players: :four)
+  end
+
+  def test_players_argument_overrides_the_default_in_both_directions
+    PaiCalc.boot!(players: :four)
+    assert_equal four_player_answers, answers
     assert_equal sanma_answers, answers(players: :three)
+
+    PaiCalc.boot!(players: :three)
+    assert_equal sanma_answers, answers
+    assert_equal four_player_answers, answers(players: :four)
   end
 
   def test_invalid_players_raise
     INVALID_PLAYERS.each do |players|
+      assert_raises(ArgumentError) { PaiCalc.boot!(players:) }
+      assert_equal @original_players, PaiCalc.players
+
       rule_dependent_calls(players:).each do |name, call|
         assert_raises(ArgumentError, "#{name} with #{players.inspect}") { call.call }
       end
     end
+  end
+
+  def test_queries_without_players_do_not_depend_on_the_default
+    hand = suits("23456m234p678s11z")
+    agari = suits("123456m234p678s11z")
+    drawn = suits("23456m234p678s112z")
+    meld = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M2)
+    drawn_with_meld = suits("34m234p678s112z")
+
+    PaiCalc.boot!(players: :three)
+    assert Shanten.agari?(**agari)
+    assert_equal Shanten::AGARI_REGULAR, Shanten.agari_forms(**agari)
+    assert_equal "147m", Tile.format_mask(Waits.waits_mask(**hand))
+    assert Waits.tenpai?(**hand)
+    assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn))
+    assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn_with_meld, melds: meld))
+    assert Furiten.can_ron?(**hand, win_tile: Tile::M4, discards_mask: 0)
   end
 
   # --- Comparison with a brute-force search over the 27 tile kinds ---
@@ -152,9 +199,12 @@ class SanmaTest < Minitest::Test
     three = Scoring.pack_context(win_conditions:, players: :three)
     yaku = Scoring::YAKU_PINFU | Scoring::YAKU_TANYAO | Scoring::YAKU_MENZEN_TSUMO
 
-    assert_equal 3900, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: four))
-    assert_equal 2600, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: three))
-    assert_equal yaku, Scoring.yaku_mask(**hand, win_tile: Tile::P4, context: three)
+    %i[four three].each do |players|
+      PaiCalc.boot!(players:)
+      assert_equal 3900, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: four))
+      assert_equal 2600, Scoring.total_points(Scoring.evaluate(**hand, win_tile: Tile::P4, context: three))
+      assert_equal yaku, Scoring.yaku_mask(**hand, win_tile: Tile::P4, context: three)
+    end
   end
 
   def test_context_fields_do_not_overlap_at_their_limits
