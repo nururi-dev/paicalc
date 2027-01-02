@@ -545,8 +545,8 @@ module PaiCalc
       while rank < rank_count
         shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
         if ((suit_value >> shift) & COUNT_MASK) != 0
-          left_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
-          mask |= (1 << (suit_offset + rank)) if (tables[without_suit_row + left_class] & lane_mask) <= most_missing
+          kept_class = patterns.getbyte(patterns_offset + (((suit_value - TILE_DELTA[rank]) & INDEX_MASK) << 1))
+          mask |= (1 << (suit_offset + rank)) if (tables[without_suit_row + kept_class] & lane_mask) <= most_missing
         end
         rank += 1
       end
