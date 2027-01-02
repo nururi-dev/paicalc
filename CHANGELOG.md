@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Sanma (three-player mahjong). `PaiCalc.boot!(players: :three)` makes it the default of the process, and the methods whose answer depends on the rules also take `players:`. Shanten, effective tiles, discards, dora, and points then follow the sanma rules. Four players stays the default. ([#12](https://github.com/nururi-dev/paicalc/issues/12))
+- Sanma (three-player mahjong). `PaiCalc.boot!(players: :three)` makes it the default of the process, and the methods whose answer depends on the rules also take `players:`. Shanten, effective tiles, discards, dora, and points then follow the sanma rules, and 2m-8m or a chii raises `ArgumentError`. Four players stays the default. ([#12](https://github.com/nururi-dev/paicalc/issues/12))
 - The `--sanma` option of the `paicalc` command.
 
 ### Changed

@@ -351,7 +351,7 @@ module PaiCalc
     )
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)
-      PaiCalc.require_sanma!(players) unless players == :four
+      Sanma.validate_players!(players) unless players == :four
       (win_conditions & CONTEXT_CONDITIONS_MASK) |
         ((round_wind & CONTEXT_WIND_MASK) << CONTEXT_ROUND_WIND_SHIFT) |
         ((seat_wind & CONTEXT_WIND_MASK) << CONTEXT_SEAT_WIND_SHIFT) |
@@ -383,7 +383,8 @@ module PaiCalc
 
     def dora_for(dora_indicator, players: PaiCalc.players)
       unless players == :four
-        PaiCalc.require_sanma!(players)
+        Sanma.validate_players!(players)
+        Sanma.validate_tile!(dora_indicator)
         return Tile::M9 if dora_indicator == Tile::M1
       end
 
@@ -401,6 +402,10 @@ module PaiCalc
     end
 
     def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0, players: PaiCalc.players)
+      if players == :three
+        Sanma.validate_manzu!(manzu)
+        Sanma.validate_melds!(melds)
+      end
       target = dora_for(dora_indicator, players:)
       Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(melds, target)
     end
@@ -442,6 +447,11 @@ module PaiCalc
     # =========================================================================
 
     def resolve_best_hand(m, p, s, z, melds, win_tile, context, result_mode)
+      unless (context & CONTEXT_SANMA).zero?
+        Sanma.validate_manzu!(m)
+        Sanma.validate_melds!(melds)
+      end
+
       invalid_win_tile = (win_tile < 0) || (win_tile >= TILE_KIND_COUNT)
       return 0 if invalid_win_tile
       return 0 if Hand.tile_count_by_id(manzu: m, pinzu: p, souzu: s, zihai: z, tile_id: win_tile).zero?

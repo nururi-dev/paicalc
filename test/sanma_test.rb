@@ -12,10 +12,11 @@ class SanmaTest < Minitest::Test
   RANDOM_TRIAL_COUNT = 400
   WALL = SanmaOracle::KINDS.flat_map { |kind| [kind] * 4 }.freeze
   MANZU = ([Tile::M1, Tile::M9] * 4).freeze
-  MELD_TILES = (
-    SanmaOracle::KINDS.flat_map { |kind| [[Hand::MELD_PON, [kind] * 3], [Hand::MELD_CLOSED_QUAD, [kind] * 4]] } +
-    [*Tile::P1..Tile::P7, *Tile::S1..Tile::S7].map { |kind| [Hand::MELD_CHII, [kind, kind + 1, kind + 2]] }
-  ).freeze
+  MELD_TILES =
+    SanmaOracle::KINDS.flat_map do |kind|
+      [[Hand::MELD_PON, [kind] * 3], [Hand::MELD_CLOSED_QUAD, [kind] * 4]]
+    end.freeze
+  EAST_PON = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::EAST)
   INVALID_PLAYERS = [3, 4, "three", :two, nil].freeze
 
   def setup
@@ -81,6 +82,34 @@ class SanmaTest < Minitest::Test
     assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn))
     assert_equal "2z", Tile.format_mask(Waits.tenpai_discards_mask(**drawn_with_meld, melds: meld))
     assert Furiten.can_ron?(**hand, win_tile: Tile::M4, discards_mask: 0)
+  end
+
+  # --- Tiles and melds that sanma does not have ---
+
+  def test_2m_to_8m_raise_in_sanma_only
+    (Tile::M2..Tile::M8).each do |tile|
+      name = Tile.name(tile)
+      hand = suits("#{name}19m123456p11s11z")
+      pon = Hand.add_meld(melds: EAST_PON, type: Hand::MELD_PON, base_tile: tile)
+      assert_sanma_rejects("no #{name}: correct the tile", calls_with_hand(hand), calls_with_melds(pon))
+    end
+
+    dora_calls = ->(players) { { dora_for: -> { Scoring.dora_for(Tile::M5, players:) } } }
+    assert_sanma_rejects("no 5m: correct the tile", dora_calls)
+  end
+
+  def test_chii_raises_in_sanma_only
+    chii = Hand.add_meld(type: Hand::MELD_CHII, base_tile: Tile::P1)
+    second_chii = Hand.add_meld(melds: EAST_PON, type: Hand::MELD_CHII, base_tile: Tile::S7)
+    assert_sanma_rejects("no chii: correct the meld", calls_with_melds(chii), calls_with_melds(second_chii))
+  end
+
+  def test_other_melds_are_accepted_in_sanma
+    [Hand::MELD_PON, Hand::MELD_OPEN_QUAD, Hand::MELD_CLOSED_QUAD].each do |type|
+      [Tile::M1, Tile::M9, Tile::P1, Tile::RED_DRAGON].each do |base_tile|
+        calls_with_melds(Hand.add_meld(type:, base_tile:)).call(:three).each_value(&:call)
+      end
+    end
   end
 
   # --- Comparison with a brute-force search over the 27 tile kinds ---
@@ -237,6 +266,40 @@ class SanmaTest < Minitest::Test
       dora_for: -> { Scoring.dora_for(Tile::M1, **) },
       count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, **) }
     }
+  end
+
+  # Each element of `calls` takes the players and returns the calls to check by name.
+  def assert_sanma_rejects(reason, *calls)
+    calls.each do |calls_for|
+      calls_for.call(:four).each_value(&:call)
+      calls_for.call(:three).each do |name, call|
+        error = assert_raises(ArgumentError, name.to_s) { call.call }
+        assert_equal "sanma has #{reason}, or use players: :four", error.message
+      end
+    end
+  end
+
+  def calls_with_hand(hand)
+    lambda do |players|
+      {
+        calculate: -> { Shanten.calculate(**hand, players:) },
+        regular: -> { Shanten.regular(**hand, players:) },
+        **calls_with_melds(0, hand).call(players)
+      }
+    end
+  end
+
+  def calls_with_melds(melds, hand = suits("234678s1155z"))
+    lambda do |players|
+      context = Scoring.pack_context(players:)
+      {
+        effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, melds:, players:) },
+        best_discards_mask: -> { Waits.best_discards_mask(**hand, melds:, players:) },
+        count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, melds:, players:) },
+        evaluate: -> { Scoring.evaluate(**hand, win_tile: Tile::S2, context:, melds:) },
+        yaku_mask: -> { Scoring.yaku_mask(**hand, win_tile: Tile::S2, context:, melds:) }
+      }
+    end
   end
 
   def answers(**) = rule_dependent_calls(**).transform_values(&:call)
