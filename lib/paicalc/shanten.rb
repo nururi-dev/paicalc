@@ -10,8 +10,8 @@ module PaiCalc
   #    ...
   #    8: Maximum regular shanten (for 13-tile hands)
   #
-  # A sanma hand must not contain 2m-8m. Only `calculate` and `regular` take `players:`,
-  # because the other answers are the same for three and four players.
+  # Only `calculate` and `regular` take `players:`, because the other answers are the same for three and four players.
+  # In sanma both raise ArgumentError for a hand with 2m-8m.
   module Shanten
     AGARI = -1
     AGARI_REGULAR    = 0b001
@@ -105,7 +105,8 @@ module PaiCalc
     # 1m and 9m, the only manzu in sanma, cannot form a sequence, so they are looked up as the first two zihai ranks.
     # Shifts by constants instead of calling `Hand.tile_count`, because ZJIT calls a C function for a variable shift.
     def sanma_manzu_position(manzu, players)
-      PaiCalc.require_sanma!(players)
+      Sanma.validate_players!(players)
+      Sanma.validate_manzu!(manzu)
       m1_copies = (manzu >> Hand::LOW_TERMINAL_SHIFT) & Hand::COUNT_MASK
       m9_copies = (manzu >> Hand::HIGH_TERMINAL_SHIFT) & Hand::COUNT_MASK
       LUT::ZIHAI_PATTERNS_OFFSET + (m1_copies * SANMA_M1_STEP) + (m9_copies * SANMA_M9_STEP)

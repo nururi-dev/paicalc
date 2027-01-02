@@ -18,8 +18,9 @@ module PaiCalc
   # Empty-wall tenpai (karaten / 空テン) caused only by opponents' rivers/melds or dora
   # indicators remains tenpai.
   #
-  # A sanma hand must not contain 2m-8m. Such a hand never waits on them either, because a sequence would
-  # need two of them, so only `effective_tiles_mask` and `best_discards_mask` take `players:`.
+  # A hand without 2m-8m never waits on them, because a sequence would need two of them,
+  # so only `effective_tiles_mask` and `best_discards_mask` take `players:`.
+  # In sanma both raise ArgumentError for a hand or meld with 2m-8m, and for a chii.
   module Waits
     TENPAI = 0
     AGARI = Shanten::AGARI
@@ -91,6 +92,7 @@ module PaiCalc
     # Returns a 34-bit Fixnum bitmask of all tiles that strictly decrease shanten
     # (effective tiles / 有効牌), excluding tiles exhausted by own hand + own `melds`.
     def effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
+      Sanma.validate_melds!(melds) if players == :three
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
       scan_tiles(
@@ -113,6 +115,7 @@ module PaiCalc
     # For a 14-tile (or 3*(4-meld_count)+2) hand, returns a 34-bit Fixnum bitmask of
     # tiles in hand whose discard achieves the minimum possible shanten.
     def best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
+      Sanma.validate_melds!(melds) if players == :three
       meld_count = resolve_meld_count(melds)
       current_shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count, players:)
       target_shanten =

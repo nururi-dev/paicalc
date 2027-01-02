@@ -42,10 +42,10 @@ Pure Ruby also has practical benefits. Fast Mahjong engines are usually written 
 | `Furiten.furiten?` (bitwise O(1)) | `56,274,620 ops/s` | `17.8 ns/op` | `0` |
 | `Scoring.evaluate` (Pinfu / Tanyao) | `1,198,265 ops/s` | `834.5 ns/op` | `0` |
 | `Scoring.evaluate` (Complex Chinitsu) | `225,887 ops/s` | `4.43 µs/op` | `0` |
-| Sanma `Shanten.calculate` | `19,417,476 ops/s` | `51.5 ns/op` | `0` |
-| Sanma `Shanten.regular` | `26,312,328 ops/s` | `38.0 ns/op` | `0` |
-| Sanma `Waits.effective_tiles_mask` | `4,001,601 ops/s` | `249.9 ns/op` | `0` |
-| Sanma `Waits.best_discards_mask` | `4,492,363 ops/s` | `222.6 ns/op` | `0` |
+| Sanma `Shanten.calculate` | `19,210,450 ops/s` | `52.1 ns/op` | `0` |
+| Sanma `Shanten.regular` | `25,332,489 ops/s` | `39.5 ns/op` | `0` |
+| Sanma `Waits.effective_tiles_mask` | `3,954,132 ops/s` | `252.9 ns/op` | `0` |
+| Sanma `Waits.best_discards_mask` | `4,352,557 ops/s` | `229.7 ns/op` | `0` |
 | Sanma `Scoring.evaluate` (Pinfu / Tanyao) | `1,304,461 ops/s` | `766.6 ns/op` | `0` |
 
 Run locally via:
@@ -136,7 +136,7 @@ Waits:   3z (1 kind, 3 tiles)
 Time:    calc=1.09 ms (boot=1.36 ms/cache, JIT=ZJIT)
 ```
 
-Sanma (`--sanma`), where 2m-8m are not counted. A hand or meld that contains one of them is an error:
+Sanma (`--sanma`), where 2m-8m are not counted. A hand or meld that contains one of them is an error, and so is a chii:
 
 ```console
 $ paicalc --sanma 9m135679p14566s77z
@@ -229,7 +229,7 @@ PaiCalc::Scoring.dora_for(PaiCalc::Tile::M1) # => 8 (9m)
 - `players:` is `:four` or `:three`, and anything else raises `ArgumentError`. Without `boot!(players:)` the default is `:four`. Calling `boot!` again without `players:` keeps the current default.
 - `Shanten.calculate`, `Shanten.regular`, `Waits.effective_tiles_mask`, `Waits.best_discards_mask`, `Scoring.pack_context`, `Scoring.dora_for`, and `Scoring.count_dora` take `players:`. `Scoring.evaluate` and `Scoring.yaku_mask` read it from the context.
 - The other methods do not take it, because their answers are the same in both rule sets. A sanma hand never waits on 2m-8m, since completing a sequence would need two of them.
-- A sanma hand must not contain 2m-8m. The CLI rejects such a hand, but the Ruby methods do not check it.
+- Sanma has no 2m-8m and no chii. The methods that follow the rule set raise `ArgumentError` when the hand, the packed `melds`, or the dora indicator contains one. The other methods do not know the rule set, so they do not check.
 - **Kita (北抜き)**: a north tile set aside as dora is not part of the hand, so leave it out of `zihai`. Add one to `dora_count` for each, or two when the dora is north. Pass the tiles in `visible_zihai` to `Waits.acceptances`, and set `CONTEXT_RINSHAN` for a win on the replacement tile.
 
 ## Supported Ruleset
@@ -245,6 +245,7 @@ PaiCalc::Scoring.dora_for(PaiCalc::Tile::M1) # => 8 (9m)
 | Kazoe Yakuman (数え役満) | Enabled (13+ han) |
 | Single Double Yakuman (単独ダブル役満) | Disabled |
 | Composite Yakuman (複合役満) | Enabled |
+| 2m-8m and chii in sanma | Rejected with an error, in the CLI and in the Ruby methods that follow the rule set |
 | Sanma tsumo (ツモ損) | The missing player's share is lost: a 1300 / 700 tsumo is worth 2000 |
 | Honba | 100 from each payer on tsumo; 300 on ron, or 200 in sanma |
 | Dora / Honba capacity | Dora 6-bit (0..63; `dora_count:` is regular + ura dora only, red dora auto-counted from hand/melds), Honba 8-bit (0..255), clamped without wraparound |

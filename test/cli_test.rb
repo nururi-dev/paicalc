@@ -86,12 +86,21 @@ class CliTest < Minitest::Test
   def test_sanma_rejects_removed_tiles_in_hand_and_melds
     [
       ["5m", "19m5m123456p11s11z"], ["5m", "190m123456p11s11z"],
-      ["2m", "-o", "123m", "123456p11s11z"], ["8m", "-c", "8888m", "123456p11s11z"]
+      ["2m", "-o", "222m", "123456p11s11z"], ["8m", "-c", "8888m", "123456p11s11z"]
     ].each do |tile, *args|
       stdout, stderr, status = run_cli("--sanma", *args)
       assert_equal 1, status.exitstatus
       assert_equal "", stdout
-      assert_includes stderr, "Error: #{tile} is not used in sanma (no 2m-8m)"
+      assert_includes stderr, "Error: sanma has no #{tile}: correct the tile, or drop --sanma"
+    end
+  end
+
+  def test_sanma_rejects_chii
+    %w[123p 123m].each do |chii|
+      stdout, stderr, status = run_cli("--sanma", "-o", "777z,#{chii}", "9m456p114s")
+      assert_equal 1, status.exitstatus
+      assert_equal "", stdout
+      assert_equal "Error: sanma has no chii: correct the meld #{chii}, or drop --sanma\n", stderr
     end
   end
 
