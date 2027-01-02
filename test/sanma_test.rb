@@ -89,6 +89,26 @@ class SanmaTest < Minitest::Test
     end
   end
 
+  # --- Dora ---
+
+  def test_dora_for_indicator_1m
+    assert_equal Tile::M9, Scoring.dora_for(Tile::M1, players: :three)
+    assert_equal Tile::M2, Scoring.dora_for(Tile::M1, players: :four)
+
+    (SanmaOracle::KINDS - [Tile::M1]).each do |indicator|
+      assert_equal Scoring.dora_for(indicator, players: :four), Scoring.dora_for(indicator, players: :three)
+    end
+  end
+
+  def test_count_dora_counts_hand_and_melds
+    hand = suits("99m123456p11s")
+    assert_equal 2, Scoring.count_dora(**hand, dora_indicator: Tile::M1, players: :three)
+    assert_equal 0, Scoring.count_dora(**hand, dora_indicator: Tile::M1, players: :four)
+
+    melds = Hand.add_meld(type: Hand::MELD_PON, base_tile: Tile::M9)
+    assert_equal 3, Scoring.count_dora(**suits("123456p11s"), dora_indicator: Tile::M1, melds:, players: :three)
+  end
+
   private
 
   HAND = "11119999m77p345s"
@@ -101,7 +121,9 @@ class SanmaTest < Minitest::Test
       calculate: -> { Shanten.calculate(**hand, **) },
       regular: -> { Shanten.regular(**hand, **) },
       effective_tiles_mask: -> { Waits.effective_tiles_mask(**hand, **) },
-      best_discards_mask: -> { Waits.best_discards_mask(**suits(DRAWN_HAND), **) }
+      best_discards_mask: -> { Waits.best_discards_mask(**suits(DRAWN_HAND), **) },
+      dora_for: -> { Scoring.dora_for(Tile::M1, **) },
+      count_dora: -> { Scoring.count_dora(**hand, dora_indicator: Tile::M1, **) }
     }
   end
 
@@ -110,14 +132,16 @@ class SanmaTest < Minitest::Test
   def four_player_answers
     {
       calculate: 1, regular: 1,
-      effective_tiles_mask: Tile.parse_mask("2378m"), best_discards_mask: Tile.parse_mask("19m7s")
+      effective_tiles_mask: Tile.parse_mask("2378m"), best_discards_mask: Tile.parse_mask("19m7s"),
+      dora_for: Tile::M2, count_dora: 0
     }
   end
 
   def sanma_answers
     {
       calculate: 2, regular: 2,
-      effective_tiles_mask: Tile::SANMA_MASK ^ Tile.parse_mask("19m"), best_discards_mask: Tile.parse_mask("19m")
+      effective_tiles_mask: Tile::SANMA_MASK ^ Tile.parse_mask("19m"), best_discards_mask: Tile.parse_mask("19m"),
+      dora_for: Tile::M9, count_dora: 4
     }
   end
 
