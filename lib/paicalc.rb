@@ -10,17 +10,27 @@ require_relative "paicalc/furiten"
 require_relative "paicalc/scoring"
 
 module PaiCalc
-  # Pre-builds (or loads from binary cache) the suit and zihai lookup tables at startup.
-  def self.boot!(cache: true, cache_dir: nil)
-    LUT.build!(cache: cache, cache_dir: cache_dir)
-    self
-  end
+  @players = :four
 
-  # Every user of `players:` tests :four inline first, which keeps four-player calls fast,
-  # so any other value has to be :three.
-  def self.require_sanma!(players)
-    return if players == :three
+  class << self
+    # Default of every `players:` argument: :four, or :three for sanma.
+    attr_reader :players
 
-    fail ArgumentError, "players must be :four or :three, got #{players.inspect}"
+    # Pre-builds (or loads from binary cache) the suit and zihai lookup tables at startup,
+    # and sets the process-wide default of `players:`. Without `players:`, the current default stays.
+    def boot!(cache: true, cache_dir: nil, players: @players)
+      require_sanma!(players) unless players == :four
+      LUT.build!(cache: cache, cache_dir: cache_dir)
+      @players = players
+      self
+    end
+
+    # Every user of `players:` tests :four inline first, which keeps four-player calls fast,
+    # so any other value has to be :three.
+    def require_sanma!(players)
+      return if players == :three
+
+      fail ArgumentError, "players must be :four or :three, got #{players.inspect}"
+    end
   end
 end

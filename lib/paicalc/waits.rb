@@ -90,7 +90,7 @@ module PaiCalc
 
     # Returns a 34-bit Fixnum bitmask of all tiles that strictly decrease shanten
     # (effective tiles / 有効牌), excluding tiles exhausted by own hand + own `melds`.
-    def effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: :four)
+    def effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
       meld_count = resolve_meld_count(melds)
       packed_melds = resolve_packed_melds(melds)
       scan_tiles(
@@ -112,7 +112,7 @@ module PaiCalc
 
     # For a 14-tile (or 3*(4-meld_count)+2) hand, returns a 34-bit Fixnum bitmask of
     # tiles in hand whose discard achieves the minimum possible shanten.
-    def best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: :four)
+    def best_discards_mask(manzu:, pinzu:, souzu:, zihai:, melds: 0, players: PaiCalc.players)
       meld_count = resolve_meld_count(melds)
       current_shanten = Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: meld_count, players:)
       target_shanten =

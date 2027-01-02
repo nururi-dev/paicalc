@@ -192,6 +192,25 @@ class ZeroAllocTest < Minitest::Test
     end
   end
 
+  def test_sanma_default_zero_alloc
+    original_players = PaiCalc.players
+    PaiCalc.boot!(players: :three)
+    manzu, pinzu, souzu, zihai = Hand.parse("99m24567p13468s12z")
+
+    assert_zero_allocations("Calls that take the sanma default") do
+      Shanten.calculate(manzu:, pinzu:, souzu:, zihai:)
+      Shanten.regular(manzu:, pinzu:, souzu:, zihai:)
+      Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, players: :four)
+      Waits.effective_tiles_mask(manzu:, pinzu:, souzu:, zihai:)
+      Waits.best_discards_mask(manzu:, pinzu:, souzu:, zihai:)
+      Scoring.pack_context(win_conditions: Scoring::CONTEXT_TSUMO)
+      Scoring.dora_for(Tile::M1)
+      Scoring.count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator: Tile::M1)
+    end
+  ensure
+    PaiCalc.boot!(players: original_players)
+  end
+
   def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")

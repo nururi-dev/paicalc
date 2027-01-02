@@ -347,7 +347,7 @@ module PaiCalc
     # Packs win conditions, winds, dora count, honba, and the number of players into a 28-bit Fixnum context.
     # dora_count: regular + ura dora only (red dora in hand/melds are auto-counted by evaluate/yaku_mask).
     def pack_context(
-      win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0, players: :four
+      win_conditions: 0, round_wind: WIND_EAST, seat_wind: WIND_EAST, dora_count: 0, honba: 0, players: PaiCalc.players
     )
       clamped_dora = clamp_non_negative(dora_count, CONTEXT_DORA_MASK)
       clamped_honba = clamp_non_negative(honba, CONTEXT_HONBA_MASK)
@@ -381,7 +381,7 @@ module PaiCalc
 
     # --- Public Dora Helpers (0-alloc) ---
 
-    def dora_for(dora_indicator, players: :four)
+    def dora_for(dora_indicator, players: PaiCalc.players)
       unless players == :four
         PaiCalc.require_sanma!(players)
         return Tile::M9 if dora_indicator == Tile::M1
@@ -400,7 +400,7 @@ module PaiCalc
       end
     end
 
-    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0, players: :four)
+    def count_dora(manzu:, pinzu:, souzu:, zihai:, dora_indicator:, melds: 0, players: PaiCalc.players)
       target = dora_for(dora_indicator, players:)
       Hand.tile_count_by_id(manzu:, pinzu:, souzu:, zihai:, tile_id: target) + Hand.meld_tile_count(melds, target)
     end
