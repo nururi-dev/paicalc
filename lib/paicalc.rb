@@ -15,4 +15,12 @@ module PaiCalc
     LUT.build!(cache: cache, cache_dir: cache_dir)
     self
   end
+
+  # Every user of `players:` tests :four inline first, which keeps four-player calls fast,
+  # so any other value has to be :three.
+  def self.require_sanma!(players)
+    return if players == :three
+
+    fail ArgumentError, "players must be :four or :three, got #{players.inspect}"
+  end
 end

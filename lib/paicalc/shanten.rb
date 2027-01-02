@@ -9,6 +9,9 @@ module PaiCalc
   #    1: Iishanten (1 tile away from tenpai)
   #    ...
   #    8: Maximum regular shanten (for 13-tile hands)
+  #
+  # A sanma hand must not contain 2m-8m. Only `calculate` and `regular` take `players:`,
+  # because the other answers are the same for three and four players.
   module Shanten
     AGARI = -1
     AGARI_REGULAR    = 0b001
@@ -21,15 +24,19 @@ module PaiCalc
 
     INDEX_MASK = Hand::INDEX_MASK
 
+    # How far one more 1m or 9m moves `sanma_manzu_position`. Shared with Waits.
+    SANMA_M1_STEP = Hand::BASE5_WEIGHTS[0] << 1
+    SANMA_M9_STEP = Hand::BASE5_WEIGHTS[1] << 1
+
     private_constant :MAX_MELDS, :CHIITOITSU_BASE_SHANTEN, :KOKUSHI_BASE_SHANTEN
 
     module_function
 
     # Computes exact overall shanten (regular, plus chiitoitsu & kokushi when fixed_melds == 0).
-    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
+    def calculate(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: :four)
       patterns = LUT.patterns
       tables = LUT.tables
-      manzu = (manzu & INDEX_MASK) << 1
+      manzu = (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players)
       pinzu = (pinzu & INDEX_MASK) << 1
       souzu = (souzu & INDEX_MASK) << 1
       zihai = LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1)
@@ -46,11 +53,11 @@ module PaiCalc
     end
 
     # Computes exact regular (4 melds + 1 head) shanten only.
-    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0)
+    def regular(manzu:, pinzu:, souzu:, zihai:, fixed_melds: 0, players: :four)
       regular_at(
         LUT.patterns,
         LUT.tables,
-        (manzu & INDEX_MASK) << 1,
+        (players == :four) ? ((manzu & INDEX_MASK) << 1) : sanma_manzu_position(manzu, players),
         (pinzu & INDEX_MASK) << 1,
         (souzu & INDEX_MASK) << 1,
         LUT::ZIHAI_PATTERNS_OFFSET + ((zihai & INDEX_MASK) << 1),
@@ -93,6 +100,16 @@ module PaiCalc
     end
 
     # --- Internal Zero-Allocation Lookups ---
+
+    # Byte position in LUT.patterns of the manzu of a sanma hand. Shared with Waits.
+    # 1m and 9m, the only manzu in sanma, cannot form a sequence, so they are looked up as the first two zihai ranks.
+    # Shifts by constants instead of calling `Hand.tile_count`, because ZJIT calls a C function for a variable shift.
+    def sanma_manzu_position(manzu, players)
+      PaiCalc.require_sanma!(players)
+      m1_copies = (manzu >> Hand::LOW_TERMINAL_SHIFT) & Hand::COUNT_MASK
+      m9_copies = (manzu >> Hand::HIGH_TERMINAL_SHIFT) & Hand::COUNT_MASK
+      LUT::ZIHAI_PATTERNS_OFFSET + (m1_copies * SANMA_M1_STEP) + (m9_copies * SANMA_M9_STEP)
+    end
 
     # Merges the pattern classes of the four suits and reads the shanten for the required melds + 1 head.
     # The suits are byte positions in LUT.patterns.

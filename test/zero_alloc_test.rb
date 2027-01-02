@@ -148,6 +148,14 @@ class ZeroAllocTest < Minitest::Test
     end
   end
 
+  def test_sanma_shanten_zero_alloc
+    manzu, pinzu, souzu, zihai = Hand.parse("19m2456p13468s12z")
+    assert_zero_allocations("Shanten for sanma") do
+      Shanten.calculate(manzu:, pinzu:, souzu:, zihai:, players: :three)
+      Shanten.regular(manzu:, pinzu:, souzu:, zihai:, players: :three)
+    end
+  end
+
   def test_scoring_zero_alloc_regular_complex_chiitoitsu_kokushi
     # Complex multi-decomposition Chinitsu (high branching)
     chinitsu_m, chinitsu_p, chinitsu_s, chinitsu_z = Hand.parse("22233344455566m")

@@ -109,6 +109,8 @@
 |---|---|---|---|---|---|
 | 飜 | ハン | han | | `han` | 役とドラによる翻数 |
 | 符 | フ | fu | | `fu` | 和了形・待ち・面子構成から算出する符 |
+| 四人麻雀 | ヨンマ | yonma | four-player mahjong | `:four` | `players:` の既定値。牌は 34 種 136 枚 |
+| 三人麻雀 | サンマ | sanma | three-player mahjong | `sanma` / `:three` | 二萬〜八萬を除いた 27 種 108 枚を使う。`:three` は `players:` に渡す値 |
 | 親 | オヤ | oya | dealer | `dealer` | 東家のプレイヤー |
 | 子 | コ | ko | non-dealer | `non_dealer` | 親以外のプレイヤー |
 | 場風 | バカゼ | bakaze | round wind | `round_wind` | 局の場風（東場・南場など） |
