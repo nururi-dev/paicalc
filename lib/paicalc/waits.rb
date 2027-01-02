@@ -374,23 +374,25 @@ module PaiCalc
     end
     private_class_method :scan_suit
 
+    # Shifts by a constant on every step, because ZJIT calls a C function for a variable shift.
     def scan_suit_draws(suit_value, suit_offset, without_suit_row, lane_mask, most_missing, exhausted_mask)
       patterns = LUT.patterns
       tables = LUT.tables
       zihai_suit = (suit_offset == ZIHAI_OFFSET)
       rank_count = zihai_suit ? ZIHAI_RANK_COUNT : SUIT_RANK_COUNT
       patterns_offset = zihai_suit ? LUT::ZIHAI_PATTERNS_OFFSET : 0
+      counts = suit_value >> COUNT_SHIFT_BASE
 
       mask = 0
       rank = 0
+      tile_bit = 1 << suit_offset
       while rank < rank_count
-        shift = COUNT_SHIFT_BASE + (rank * COUNT_BITS)
-        tile_bit = 1 << (suit_offset + rank)
-        copies = (suit_value >> shift) & COUNT_MASK
-        if (copies < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
+        if ((counts & COUNT_MASK) < MAX_COPIES) && ((exhausted_mask & tile_bit) == 0)
           drawn_class = patterns.getbyte(patterns_offset + (((suit_value + TILE_DELTA[rank]) & INDEX_MASK) << 1))
           mask |= tile_bit if (tables[without_suit_row + drawn_class] & lane_mask) <= most_missing
         end
+        counts >>= COUNT_BITS
+        tile_bit <<= 1
         rank += 1
       end
       mask
