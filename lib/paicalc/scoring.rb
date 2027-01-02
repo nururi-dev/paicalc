@@ -503,7 +503,7 @@ module PaiCalc
 
       # 3. Regular Hand (4 melds + 1 head) — bounded 3-suit search, zero-alloc
       if (forms & AGARI_REGULAR) != 0
-        base_melds = pack_fixed_melds(fixed_melds, fixed_meld_count)
+        base_melds = pack_fixed_melds(fixed_melds:, fixed_meld_count:)
         regular_result = evaluate_regular_hand(
           manzu:, pinzu:, souzu:, zihai:, base_melds:, all_tiles_mask:, scoring_context:,
           floor_rank: score_rank(best_score), result_mode:
@@ -1437,7 +1437,7 @@ module PaiCalc
     end
     private_class_method :build_all_tiles_mask
 
-    def pack_fixed_melds(fixed_melds, fixed_meld_count)
+    def pack_fixed_melds(fixed_melds:, fixed_meld_count:)
       packed = 0
       index = 0
       while index < fixed_meld_count
