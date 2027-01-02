@@ -136,7 +136,7 @@ class SanmaTest < Minitest::Test
       119m19p19s1234567z 1199m2288p3377s11z 111999m123p456s11z
       19999m777p22s4444z 1111999m77s3333z
     ].each do |mpsz|
-      assert_matches_bruteforce(tiles_of(mpsz), 0)
+      assert_matches_bruteforce(tiles_of(mpsz), fixed_meld_count: 0)
     end
   end
 
@@ -147,10 +147,10 @@ class SanmaTest < Minitest::Test
       # Every other wall is small, so those hands hold many 1m and 9m, up to all four copies.
       wall = trial.even? ? WALL : MANZU + WALL.sample(16, random: rng)
       fixed_melds, meld_tiles = random_melds(rng, meld_count)
-      closed = draw(wall.shuffle(random: rng), meld_tiles, (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
+      closed = draw(wall.shuffle(random: rng), used: meld_tiles, size: (3 * (4 - meld_count)) + 1 + (trial / 5 % 2))
 
-      assert_matches_bruteforce(closed, meld_count, { fixed_melds: }, meld_tiles)
-      assert_matches_bruteforce(closed, meld_count) if meld_count.positive?
+      assert_matches_bruteforce(closed, fixed_meld_count: meld_count, melds_keyword: { fixed_melds: }, meld_tiles:)
+      assert_matches_bruteforce(closed, fixed_meld_count: meld_count) if meld_count.positive?
     end
   end
 
@@ -161,7 +161,8 @@ class SanmaTest < Minitest::Test
       near_kokushi = SanmaOracle::ORPHANS.sample(11, random: rng)
       base = trial.even? ? near_chiitoitsu : near_kokushi
       size = 13 + (trial / 2 % 2)
-      assert_matches_bruteforce(base + draw(WALL.shuffle(random: rng), base, size - base.size), 0)
+      closed = base + draw(WALL.shuffle(random: rng), used: base, size: size - base.size)
+      assert_matches_bruteforce(closed, fixed_meld_count: 0)
     end
   end
 
@@ -333,7 +334,7 @@ class SanmaTest < Minitest::Test
   def payments(result) = [Scoring.dealer_pay(result), Scoring.non_dealer_pay(result), Scoring.total_points(result)]
 
   # Takes `size` tiles from the wall in order, skipping a tile once 4 copies are in use.
-  def draw(wall, used, size)
+  def draw(wall, used:, size:)
     drawn = []
     wall.each do |kind|
       break if drawn.size == size
@@ -355,24 +356,25 @@ class SanmaTest < Minitest::Test
     end
   end
 
-  def assert_matches_bruteforce(closed, meld_count, melds_keyword = { fixed_meld_count: meld_count }, meld_tiles = [])
+  def assert_matches_bruteforce(closed, fixed_meld_count:, melds_keyword: { fixed_meld_count: }, meld_tiles: [])
     counts = tally(closed)
     meld_counts = tally(meld_tiles)
     hand = suits_from(closed)
     message = "#{Hand.format(**hand)}, #{melds_keyword}"
 
-    assert_equal @oracle.shanten(counts, meld_count),
-                 Shanten.calculate(**hand, fixed_meld_count: meld_count, players: :three), message
-    assert_equal @oracle.regular(counts, meld_count),
-                 Shanten.regular(**hand, fixed_meld_count: meld_count, players: :three), message
-    assert_tiles @oracle.effective_tiles(counts, meld_count, meld_counts),
+    assert_equal @oracle.shanten(counts, fixed_meld_count),
+                 Shanten.calculate(**hand, fixed_meld_count:, players: :three), message
+    assert_equal @oracle.regular(counts, fixed_meld_count),
+                 Shanten.regular(**hand, fixed_meld_count:, players: :three), message
+    assert_tiles @oracle.effective_tiles(counts, fixed_meld_count:, meld_counts:),
                  Waits.effective_tiles_mask(**hand, **melds_keyword, players: :three), message
-    assert_tiles @oracle.waits(counts, meld_count, meld_counts), Waits.waits_mask(**hand, **melds_keyword), message
+    assert_tiles @oracle.waits(counts, fixed_meld_count:, meld_counts:),
+                 Waits.waits_mask(**hand, **melds_keyword), message
     return unless closed.size % 3 == 2
 
-    assert_tiles @oracle.best_discards(counts, meld_count, meld_counts),
+    assert_tiles @oracle.best_discards(counts, fixed_meld_count:, meld_counts:),
                  Waits.best_discards_mask(**hand, **melds_keyword, players: :three), message
-    assert_tiles @oracle.tenpai_discards(counts, meld_count, meld_counts),
+    assert_tiles @oracle.tenpai_discards(counts, fixed_meld_count:, meld_counts:),
                  Waits.tenpai_discards_mask(**hand, **melds_keyword), message
   end
 
