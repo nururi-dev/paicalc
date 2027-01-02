@@ -332,7 +332,7 @@ module PaiCalc
       def lane(entry, number) = (entry >> (number * LANE_BITS)) & LANE_MASK
 
       def suit_summaries
-        orphan_ranks = [0, Tile::TERMINAL_HIGH_RANK]
+        orphan_ranks = [Tile::TERMINAL_LOW_RANK, Tile::TERMINAL_HIGH_RANK]
         [summaries_for_ranks(0...4, orphan_ranks), summaries_for_ranks(4...Tile::SUIT_RANK_COUNT, orphan_ranks)]
       end
 

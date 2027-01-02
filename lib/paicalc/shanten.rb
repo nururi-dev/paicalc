@@ -84,7 +84,7 @@ module PaiCalc
       (kokushi_from_summary(summary) == AGARI) ? AGARI_KOKUSHI : 0
     end
 
-    # --- Internal Zero-Allocation Lookups (shared with Waits) ---
+    # --- Internal Zero-Allocation Lookups ---
 
     # Merges the pattern classes of the four suits and reads the shanten for the required melds + 1 head.
     # The suits are byte positions in LUT.patterns.
@@ -95,14 +95,16 @@ module PaiCalc
       merged = tables[row + patterns.getbyte(zihai)]
       ((merged >> (required_melds * LUT::LANE_BITS)) & LUT::LANE_MASK) - 1
     end
+    private_class_method :regular_at
 
     # Adds up the tile summaries of the four suits. The suits are byte positions in LUT.patterns.
     def summary_at(patterns, tables, manzu, pinzu, souzu, zihai)
       tables[patterns.getbyte(manzu + 1)] + tables[patterns.getbyte(pinzu + 1)] +
         tables[patterns.getbyte(souzu + 1)] + tables[patterns.getbyte(zihai + 1)]
     end
+    private_class_method :summary_at
 
-    # Tile summary of a whole hand given as packed suits.
+    # Tile summary of a whole hand given as packed suits. Shared with Waits, like the two readers below.
     def tile_summary(manzu, pinzu, souzu, zihai)
       summary_at(
         LUT.patterns,
