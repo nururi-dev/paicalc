@@ -6,6 +6,10 @@
   - Represent suits and melds solely as ≤63-bit packed Fixnums; no `Array`, custom tile/hand objects, `dup`, or `clone` during calculation.
   - Keep shanten calculation O(1) via startup-precomputed LUTs (`5^9` suit entries, `5^7` zihai entries) with zero DFS/recursion.
 - **Domain Terminology**: Follow [GLOSSARY.md](GLOSSARY.md) for canonical project terminology.
+- **Keyword Arguments**: Methods with 3 or more arguments take keyword arguments, including internal helpers and test helpers.
+  - Name local variables after the keywords so that calls can use the `name:` shorthand.
+  - The first argument may stay positional when it is clearly what the method acts on (e.g. `yakuhai_tile?(tile, round_wind:, seat_wind:)`).
+  - Keep a method positional only when keywords do not improve readability (e.g. `count_peikou_pairs(key0, key1, key2, key3)`) or cost too much latency, and report each such case with its reason.
 - **Hot-Path Performance & Readability Guidelines**: When editing or reviewing `lib/` hot paths, follow [docs/hot-path-guidelines.md](docs/hot-path-guidelines.md) for ZJIT-backed tradeoffs (predicate methods, constant shifts, and macro-benchmark verification).
 
 ## Linting & Verification
