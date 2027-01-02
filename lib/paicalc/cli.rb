@@ -361,7 +361,7 @@ module PaiCalc
 
     def remove_tile_by_id(m, p, s, z, tile_id)
       if tile_id < Tile::PINZU_OFFSET
-        [Hand.remove_tile(m, tile_id), p, s, z]
+        [Hand.remove_tile(m, tile_id - Tile::MANZU_OFFSET), p, s, z]
       elsif tile_id < Tile::SOUZU_OFFSET
         [m, Hand.remove_tile(p, tile_id - Tile::PINZU_OFFSET), s, z]
       elsif tile_id < Tile::ZIHAI_OFFSET
