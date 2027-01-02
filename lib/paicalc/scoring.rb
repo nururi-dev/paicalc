@@ -704,11 +704,13 @@ module PaiCalc
       best_score = 0
       best_decomposition = DECOMPOSITION_INVALID
 
-      triples = triples_mask_for_suit(current_suit)
-      triplet_mask = triples
-      while triplet_mask >= 0
-        decomposition = decompose_number_suit(current_suit, triplet_mask, suit_offset, prior_packed, prior_offset)
-        triplet_mask = next_triplet_subset(triplet_mask, triples)
+      triplet_rank_candidates = triples_mask_for_suit(current_suit)
+      triplet_rank_subset = triplet_rank_candidates
+      while triplet_rank_subset >= 0
+        decomposition = decompose_number_suit(
+          current_suit, triplet_rank_subset, suit_offset, prior_packed, prior_offset
+        )
+        triplet_rank_subset = next_triplet_subset(triplet_rank_subset, triplet_rank_candidates)
         next if decomposition == DECOMPOSITION_INVALID
 
         candidate_score = best_suit_decomposition(
@@ -732,8 +734,8 @@ module PaiCalc
     end
     private_class_method :best_suit_decomposition
 
-    def next_triplet_subset(mask, all_triples)
-      mask.zero? ? SUBSET_EXHAUSTED : ((mask - 1) & all_triples)
+    def next_triplet_subset(triplet_rank_subset, triplet_rank_candidates)
+      triplet_rank_subset.zero? ? SUBSET_EXHAUSTED : ((triplet_rank_subset - 1) & triplet_rank_candidates)
     end
     private_class_method :next_triplet_subset
 
@@ -770,9 +772,9 @@ module PaiCalc
     end
     private_class_method :triples_mask_for_suit
 
-    # Greedily decomposes a number suit given triplet choice bitmask `triplet_choices` (bits 0..6).
+    # Greedily decomposes a number suit given `triplet_rank_subset`, the ranks (bits 0..6) to take as triplets.
     # Appends 9-bit melds into `packed` starting at `offset` with `suit_offset` (0, 9, or 18).
-    def decompose_number_suit(suit_counts, triplet_choices, suit_offset, packed, offset)
+    def decompose_number_suit(suit_counts, triplet_rank_subset, suit_offset, packed, offset)
       return (offset << DECOMPOSITION_COUNT_SHIFT) | packed if suit_counts.zero?
 
       remaining_counts = suit_counts
@@ -780,7 +782,7 @@ module PaiCalc
       while rank <= SEQUENCE_MAX_START_RANK
         copies = (remaining_counts >> (rank * COUNT_BITS)) & COUNT_MASK
 
-        if (triplet_choices & (1 << rank)) != 0
+        if (triplet_rank_subset & (1 << rank)) != 0
           return DECOMPOSITION_INVALID if copies < 3
 
           triplet_meld = (suit_offset + rank) | (PACKED_TRIPLET_CLOSED << PACKED_MELD_TYPE_SHIFT)
